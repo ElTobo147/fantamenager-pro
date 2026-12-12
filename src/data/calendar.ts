@@ -526,3 +526,29 @@ const MATCHDAY_DATES: Record<number, string> = {
 export function getMatchdayDate(matchdayNum: number): string {
   return MATCHDAY_DATES[matchdayNum] ?? '2026-10-16';
 }
+
+const MONTHS: Record<string, number> = {
+  gen: 0, feb: 1, mar: 2, apr: 3, mag: 4, giu: 5,
+  lug: 6, ago: 7, set: 8, ott: 9, nov: 10, dic: 11,
+};
+
+// End of the last match of a matchday, parsed from the label
+// ('22-24 ago 2026', '31 ott-02 nov 2026', '30 mag 2027'), end-of-day local time.
+export function getMatchdayEndDate(matchdayNum: number): Date | null {
+  const md = CALENDAR.find((m) => m.num === matchdayNum);
+  if (!md) return null;
+  const m = md.date.match(/(\d{1,2})\s+([a-z]{3})\s+(\d{4})\s*$/i);
+  if (!m) return null;
+  const month = MONTHS[m[2].toLowerCase()];
+  if (month === undefined) return null;
+  return new Date(Number(m[3]), month, Number(m[1]), 23, 59, 59, 999);
+}
+
+// The matchday currently in progress: the first one whose end has not passed.
+export function getCurrentMatchdayNum(now: Date = new Date()): number {
+  for (let n = 1; n <= CALENDAR.length; n++) {
+    const end = getMatchdayEndDate(n);
+    if (end && now <= end) return n;
+  }
+  return CALENDAR.length;
+}
