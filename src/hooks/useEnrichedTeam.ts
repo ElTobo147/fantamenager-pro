@@ -11,30 +11,44 @@ import type {
   LiveInjuryRow,
 } from '../hooks/useLiveData';
 
+// Lowercase, strip accents, dots, apostrophes and any non-alphanumeric char,
+// then collapse whitespace. Used for both player names and team names.
 function normalize(s: string): string {
-  return s.toUpperCase().trim()
-    .replace(/È/g, 'E').replace(/É/g, 'E').replace(/À/g, 'A')
-    .replace(/Ì/g, 'I').replace(/Ò/g, 'O').replace(/Ù/g, 'U')
-    .replace(/è/g, 'E').replace(/é/g, 'E').replace(/à/g, 'A')
-    .replace(/ì/g, 'I').replace(/ò/g, 'O').replace(/ù/g, 'U')
-    .replace(/Č/g, 'C').replace(/Ć/g, 'C').replace(/Ž/g, 'Z')
-    .replace(/Š/g, 'S').replace(/Đ/g, 'D')
-    .replace(/&#x27;/g, "'").replace(/&apos;/g, "'");
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Remove trailing one-letter initials: "miranda j" -> "miranda".
+function stripInitial(s: string): string {
+  const tokens = s.split(' ').filter(Boolean);
+  while (tokens.length > 1 && tokens[tokens.length - 1].length === 1) tokens.pop();
+  return tokens.join(' ');
+}
+
+// Surname = last token after dropping trailing initials: "de bruyne" -> "bruyne".
+function surnameOf(s: string): string {
+  const tokens = stripInitial(s).split(' ').filter(Boolean);
+  return tokens[tokens.length - 1] ?? s;
 }
 
 function namesMatch(a: string, b: string): boolean {
   const na = normalize(a);
   const nb = normalize(b);
+  if (!na || !nb) return false;
   if (na === nb) return true;
-  const stripInitial = (s: string) => s.replace(/\s+[A-Z]\.?$/, '').trim();
   const naStripped = stripInitial(na);
   const nbStripped = stripInitial(nb);
-  if (naStripped === nbStripped && naStripped.length > 2) return true;
-  if (naStripped.length > 2 && nbStripped.length > 2) {
-    if (naStripped.startsWith(nbStripped) || nbStripped.startsWith(naStripped)) return true;
-    const naLast = naStripped.split(' ').pop() ?? '';
-    const nbLast = nbStripped.split(' ').pop() ?? '';
-    if (naLast.length > 3 && naLast === nbLast) return true;
+  if (naStripped === nbStripped) return true;
+  const sa = surnameOf(na);
+  const sb = surnameOf(nb);
+  if (sa.length > 2 && sb.length > 2) {
+    if (sa === sb) return true;
+    if (sa.startsWith(sb) || sb.startsWith(sa)) return true;
   }
   return false;
 }
@@ -65,14 +79,10 @@ function findLiveStat(
   if (exact) return exact;
 
   const normSquadra = normalize(squadra);
-  const playerSurname = normalize(nome).split(' ').pop() ?? normalize(nome);
   for (const [k, row] of statsMap) {
     const [statName, statTeam] = k.split('|');
     if (statTeam !== normSquadra) continue;
-    const statSurname = statName.split(' ').pop() ?? statName;
-    if (statSurname.length > 3 && namesMatch(playerSurname, statSurname)) {
-      return row;
-    }
+    if (namesMatch(statName, nome)) return row;
   }
   return null;
 }
