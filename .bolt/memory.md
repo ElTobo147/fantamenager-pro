@@ -27,12 +27,10 @@
 - Prefer `@/` imports over deep relative paths.
 - Keep Chrome from offering page translation via `lang="it"` rather than per-element hacks.
 - Fix mobile white-block-at-right by constraining nav container overflow + hidden scrollbar, not by hiding content.
-- Automatic "giornata" advancement: app holds internal Serie A calendar (giornate 1–38) with each giornata's last-match deadline; compares device system date/time to the active giornata's deadline and auto-advances state when passed.
-- Advancement check runs on app load, every 10 minutes (interval), and on device visibility/resume (return to foreground).
-- User's manually selected giornata persists across sessions but is clamped forward — never left behind the current in-progress giornata.
-- When the season ends, app stays on giornata 38.
-- Calendar dates live in app-internal data; rescheduled matches (anticipi/posticipi) are handled by updating those dates only.
-- Manual day selection must not be overwritten except by the forward-clamp rule.
+- Automatic "giornata" advancement: app holds internal Serie A calendar (giornate 1–38) with per-giornata deadlines; compares device date/time to the active giornata's deadline and auto-advances state on app load, every 10 minutes, and on visibility/resume. Season ends locked on giornata 38.
+- User's manually selected giornata persists across sessions but is clamped forward, never behind the current in-progress giornata; manual selection never overwritten otherwise.
+- Calendar dates are static in-app data; rescheduled matches (anticipi/posticipi) handled by editing those dates only.
+- Backend uses row-level security with roles. App loads shared data (player stats, formazioni, infortuni, allenatori, classifica, data sources, sync log, team tiers) both before and after login; early requests run as the guest role, so guest read grants are required on all shared tables. Rosters remain user-private (read/write only for the authenticated owner). Granting guest read was needed because policies alone don't suffice without concrete privileges.
 
 ## Open questions & assumptions
 
@@ -40,3 +38,4 @@
 - No external UI kits installed yet; assumed sufficient for current UI.
 - Serie A calendar dates are static in-app data; no external sync/feed — correctness depends on manual updates if matches are rescheduled.
 - No theme/dark mode direction established beyond green brand accent.
+- Auth/session readiness ordering means some data fetches fire before the session is established; guest read access is the accepted mitigation rather than gating fetches on session readiness.
