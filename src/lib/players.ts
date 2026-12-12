@@ -126,10 +126,15 @@ function opponentFvModifier(opponent: string, isHome: boolean): number {
   return mod;
 }
 
+export interface XfpOptions {
+  imbattibilitaPortiere?: boolean;
+}
+
 export function calcolaXfp(
   giocatore: Player,
   calendario: Calendario,
   matchdayNum: number,
+  opts?: XfpOptions,
 ): number {
   const partita = calendario[giocatore.squadra];
 
@@ -194,6 +199,14 @@ export function calcolaXfp(
     }
   }
 
+  // Regola Imbattibilità Portiere: fino a +1 in base alla probabilità di non subire gol
+  if (opts?.imbattibilitaPortiere && giocatore.ruolo === 'P') {
+    const concedeProb = prediction
+      ? (isHome ? prediction.homeConcedeProb : prediction.awayConcedeProb)
+      : 0.5;
+    fv += 1 - concedeProb;
+  }
+
   // Probabilita di bonus/malus personale (pagella): contributo ridotto
   fv += giocatore.bonus * 0.5;
 
@@ -206,8 +219,13 @@ export function calcolaXfp(
   return Math.min(FV_MAX, Math.max(FV_MIN, fv));
 }
 
-export function formatXfp(giocatore: Player, calendario: Calendario, matchdayNum: number): string {
-  return calcolaXfp(giocatore, calendario, matchdayNum).toFixed(1);
+export function formatXfp(
+  giocatore: Player,
+  calendario: Calendario,
+  matchdayNum: number,
+  opts?: XfpOptions,
+): string {
+  return calcolaXfp(giocatore, calendario, matchdayNum, opts).toFixed(1);
 }
 
 // Alias for readability where the value is used as the expected media voto.

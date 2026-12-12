@@ -1,5 +1,5 @@
 import type { Player, Formazione, Calendario, Module } from '../types';
-import { calcolaXfp, getTitolaritaValue } from './players';
+import { calcolaXfp, getTitolaritaValue, type XfpOptions } from './players';
 
 const STANDARD_MODULES: Module[] = [
   { id: '3-4-3', label: '3-4-3', D: 3, C: 4, A: 3 },
@@ -26,20 +26,22 @@ export function calcolaFormazioneOttimale(
   players: Player[],
   calendario: Calendario,
   matchdayNum: number,
-  rules?: { modificatoreDifesa: boolean },
+  rules?: { modificatoreDifesa: boolean; imbattibilitaPortiere?: boolean },
 ): Formazione | null {
+  const xfpOpts: XfpOptions = { imbattibilitaPortiere: rules?.imbattibilitaPortiere ?? false };
+  const fv = (p: Player) => calcolaXfp(p, calendario, matchdayNum, xfpOpts);
   const portieri = players
     .filter((p) => p.ruolo === 'P')
-    .sort((a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum));
+    .sort((a, b) => fv(b) - fv(a));
   const difensori = players
     .filter((p) => p.ruolo === 'D')
-    .sort((a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum));
+    .sort((a, b) => fv(b) - fv(a));
   const centrocampisti = players
     .filter((p) => p.ruolo === 'C')
-    .sort((a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum));
+    .sort((a, b) => fv(b) - fv(a));
   const attaccanti = players
     .filter((p) => p.ruolo === 'A')
-    .sort((a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum));
+    .sort((a, b) => fv(b) - fv(a));
 
   if (portieri.length < 1) return null;
 
@@ -64,10 +66,10 @@ export function calcolaFormazioneOttimale(
     const titolariIds = new Set(titolari.map((p) => p.id));
     const panchina = players
       .filter((p) => !titolariIds.has(p.id))
-      .sort((a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum));
+      .sort((a, b) => fv(b) - fv(a));
 
     const totaleXfp = titolari.reduce(
-      (sum, p) => sum + calcolaXfp(p, calendario, matchdayNum),
+      (sum, p) => sum + fv(p),
       0,
     );
 
@@ -75,7 +77,7 @@ export function calcolaFormazioneOttimale(
     // media voto, bonus the module. Effective bonus = avg FV above 6 per defender.
     let defenseBonus = 0;
     if (rules?.modificatoreDifesa && mod.D >= 4) {
-      const avgD = titD.reduce((s, p) => s + getTitolaritaValue(p, calendario, matchdayNum), 0) / titD.length;
+      const avgD = titD.reduce((s, p) => s + getTitolaritaValue(p, calendario, matchdayNum, xfpOpts), 0) / titD.length;
       if (avgD > 6) defenseBonus = (avgD - 6) * titD.length * 0.5;
     }
 
@@ -83,7 +85,7 @@ export function calcolaFormazioneOttimale(
       bestScore = totaleXfp + defenseBonus;
       const allTitolari = [...titP, ...titD, ...titC, ...titA];
       const sortedByXfp = [...allTitolari].sort(
-        (a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum),
+        (a, b) => fv(b) - fv(a),
       );
       best = {
         modulo: mod.id,
@@ -99,17 +101,22 @@ export function calcolaFormazioneOttimale(
   return best;
 }
 
-export function formazioneToWhatsApp(formazione: Formazione, calendario: Calendario, matchdayNum: number): string {
+export function formazioneToWhatsApp(
+  formazione: Formazione,
+  calendario: Calendario,
+  matchdayNum: number,
+  opts?: XfpOptions,
+): string {
   const lines: string[] = [];
   lines.push(`⚽ *FantaManager Pro — Modulo ${formazione.modulo} · Giornata ${matchdayNum}*`);
   lines.push(`Punteggio totale previsto: *${formazione.totaleXfp.toFixed(1)}*`);
   if (formazione.capitano) {
-    const capXfp = calcolaXfp(formazione.capitano, calendario, matchdayNum);
+    const capXfp = calcolaXfp(formazione.capitano, calendario, matchdayNum, opts);
     const capBonus = (capXfp - Math.floor(capXfp)).toFixed(1);
     lines.push(`👑 *Capitano: ${formazione.capitano.nome}* (${formazione.capitano.squadra}) — FV Previsto ${capXfp.toFixed(1)} (bonus pagella +${capBonus})`);
   }
   if (formazione.viceCapitano) {
-    const viceXfp = calcolaXfp(formazione.viceCapitano, calendario, matchdayNum);
+    const viceXfp = calcolaXfp(formazione.viceCapitano, calendario, matchdayNum, opts);
     lines.push(`⭐ *Vice: ${formazione.viceCapitano.nome}* (${formazione.viceCapitano.squadra}) — FV Previsto ${viceXfp.toFixed(1)}`);
   }
   lines.push('');
@@ -118,7 +125,7 @@ export function formazioneToWhatsApp(formazione: Formazione, calendario: Calenda
   (['P', 'D', 'C', 'A'] as const).forEach((r) => {
     lines.push(`*${roleLabel[r]}:*`);
     formazione.titolari[r].forEach((p) => {
-      const xfp = calcolaXfp(p, calendario, matchdayNum).toFixed(1);
+      const xfp = calcolaXfp(p, calendario, matchdayNum, opts).toFixed(1);
       const isCap = formazione.capitano?.id === p.id;
       const isVice = formazione.viceCapitano?.id === p.id;
       const marker = isCap ? ' 👑' : isVice ? ' ⭐' : '';
@@ -129,7 +136,7 @@ export function formazioneToWhatsApp(formazione: Formazione, calendario: Calenda
 
   lines.push('*Panchina:*');
   formazione.panchina.forEach((p) => {
-    const xfp = calcolaXfp(p, calendario, matchdayNum).toFixed(1);
+    const xfp = calcolaXfp(p, calendario, matchdayNum, opts).toFixed(1);
     lines.push(`  ${p.nome} (${p.squadra}) — FV ${xfp}`);
   });
 

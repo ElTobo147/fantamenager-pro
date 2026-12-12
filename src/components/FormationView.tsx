@@ -21,9 +21,14 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
   const [showDetails, setShowDetails] = useState(false);
   const [rules, setRules] = useState<LeagueRules>(() => getLeagueRules());
 
+  const xfpOpts = { imbattibilitaPortiere: rules.imbattibilitaPortiere };
+
   const autoCalc = useMemo(() => {
-    return calcolaFormazioneOttimale(players, calendario, matchdayNum, { modificatoreDifesa: rules.modificatoreDifesa });
-  }, [players, calendario, matchdayNum, rules.modificatoreDifesa]);
+    return calcolaFormazioneOttimale(players, calendario, matchdayNum, {
+      modificatoreDifesa: rules.modificatoreDifesa,
+      imbattibilitaPortiere: rules.imbattibilitaPortiere,
+    });
+  }, [players, calendario, matchdayNum, rules.modificatoreDifesa, rules.imbattibilitaPortiere]);
 
   // Auto-calculate whenever the optimal formation changes (e.g. after "Aggiorna dati")
   useEffect(() => {
@@ -42,7 +47,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
 
   function copiaWhatsApp() {
     if (!formazione) return;
-    const text = formazioneToWhatsApp(formazione, calendario, matchdayNum);
+    const text = formazioneToWhatsApp(formazione, calendario, matchdayNum, xfpOpts);
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -100,7 +105,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                   <div className="text-xs text-gray-400">{formazione.capitano.squadra} · {formazione.capitano.ruolo}</div>
                 </div>
                 <div className="text-right shrink-0 ml-2">
-                  <div className="text-xl font-black text-yellow-400">{formatXfp(formazione.capitano, calendario, matchdayNum)}</div>
+                  <div className="text-xl font-black text-yellow-400">{formatXfp(formazione.capitano, calendario, matchdayNum, xfpOpts)}</div>
                   <div className="text-[10px] text-gray-400">FV Previsto</div>
                 </div>
               </div>
@@ -116,7 +121,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                 <Star className="w-3.5 h-3.5 text-gray-300" />
                 <span className="text-xs font-semibold text-gray-300">Vice Capitano</span>
                 <span className="text-white font-medium text-sm truncate ml-1">{formazione.viceCapitano.nome}</span>
-                <span className="text-green-400 font-bold text-sm ml-auto shrink-0">{formatXfp(formazione.viceCapitano, calendario, matchdayNum)}</span>
+                <span className="text-green-400 font-bold text-sm ml-auto shrink-0">{formatXfp(formazione.viceCapitano, calendario, matchdayNum, xfpOpts)}</span>
               </div>
             </div>
           )}
@@ -234,7 +239,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                       <div className="text-white font-medium truncate">{p.nome}</div>
                       <div className="text-xs text-gray-400">{p.squadra}</div>
                     </div>
-                    <span className="text-green-400 font-bold">{formatXfp(p, calendario, matchdayNum)}</span>
+                    <span className="text-green-400 font-bold">{formatXfp(p, calendario, matchdayNum, xfpOpts)}</span>
                   </li>
                 );
               })}
@@ -264,7 +269,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
               linee.map((linea) => (
                 <div key={linea.key} className="flex justify-center gap-3 md:gap-6 lg:gap-8 w-full">
                   {linea.giocatori.map((g) => (
-                    <PitchPlayer key={g.id} player={g} calendario={calendario} matchdayNum={matchdayNum} />
+                    <PitchPlayer key={g.id} player={g} calendario={calendario} matchdayNum={matchdayNum} xfpOpts={xfpOpts} />
                   ))}
                 </div>
               ))
@@ -305,7 +310,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                           {status !== 'nd' && <span className={`ml-1 ${status === 'titolare' ? 'text-green-400' : status === 'panchina' ? 'text-yellow-400' : status === 'infortunato' ? 'text-red-400' : 'text-gray-500'}`}>· {status}</span>}
                         </div>
                       </div>
-                      <span className="text-green-400 font-bold text-sm shrink-0">{formatXfp(p, calendario, matchdayNum)}</span>
+                      <span className="text-green-400 font-bold text-sm shrink-0">{formatXfp(p, calendario, matchdayNum, xfpOpts)}</span>
                     </div>
                   );
                 }),

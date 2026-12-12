@@ -7,9 +7,10 @@ interface Props {
   calendario: Calendario;
   matchdayNum: number;
   size?: 'sm' | 'md';
+  xfpOpts?: { imbattibilitaPortiere?: boolean };
 }
 
-export default function PitchPlayer({ player, calendario, matchdayNum, size = 'md' }: Props) {
+export default function PitchPlayer({ player, calendario, matchdayNum, size = 'md', xfpOpts }: Props) {
   const style = RUOLO_STYLES[player.ruolo as Ruolo];
   const dim = size === 'sm' ? 'w-12 h-12' : 'w-16 h-16';
 
@@ -22,7 +23,7 @@ export default function PitchPlayer({ player, calendario, matchdayNum, size = 'm
       </div>
       <div className="bg-gray-900/80 backdrop-blur rounded-md px-2 py-0.5 text-center max-w-[90px]">
         <div className="text-[11px] font-semibold text-white truncate leading-tight">{player.nome}</div>
-        <div className={`text-[10px] ${style.text} font-bold`}>FV {formatXfp(player, calendario, matchdayNum)}</div>
+        <div className={`text-[10px] ${style.text} font-bold`}>FV {formatXfp(player, calendario, matchdayNum, xfpOpts)}</div>
       </div>
     </div>
   );

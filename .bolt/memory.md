@@ -30,7 +30,11 @@
 - Calendar dates are static in-app data; rescheduled matches (anticipi/posticipi) handled by editing those dates only.
 - Backend uses row-level security with roles. Shared data (player stats, formazioni, infortuni, allenatori, classifica, data sources, sync log, team tiers) loads as guest role — guest read grants required on all shared tables. Rosters user-private (owner read/write).
 - FV Previsto (Previsione Fantavoto) metric: base from real Fantamedia (fallback MV, then quote estimate), adjusted by opponent difficulty, home/away, coach style, rotation risk, projections, bonus probability; clamped 4.5–10.5. Formation totals labeled "Totale Previsto"; WhatsApp export uses "FV"/"Punteggio totale previsto".
-- "Regole Lega" feature: three toggles persisted in localStorage (device-local). Modificatore Difesa is active in the Formazione Ideale algorithm: bonus to modules with 4–5 defenders when the defense's average FV Previsto is high (threshold 6). Imbattibilità Portiere (+1) and Switch toggles are persisted but not yet wired into the algorithm (proposed logic: GK +1 for clean sheet; automatic bench substitutions). No existing functionality removed (captain, bench, WhatsApp export unchanged).
+- "Regole Lega" feature: three toggles persisted in localStorage (device-local), applied in Formazione Ideale algorithm and all displays.
+  - Modificatore Difesa (active): bonus to modules with 4–5 defenders when defense's average FV Previsto ≥ 6.
+  - Imbattibilità Portiere (+1) — implemented: GK gets an expected bonus 0–1 proportional to clean-sheet probability from the app's pronostici (not a blind +1). Affects FV Previsto shown everywhere (jersey on pitch, titolari detail, captain/vice, Totale Previsto, WhatsApp export) and Formazione Ideale GK selection/module comparison. Toggling auto-recalculates; setting persists on device.
+  - Switch toggle persisted but not yet wired into the algorithm (proposed: automatic bench substitutions).
+- No existing functionality removed (captain, bench, WhatsApp export unchanged).
 
 ## Open questions & assumptions
 
@@ -39,4 +43,4 @@
 - No theme/dark mode direction beyond green brand accent.
 - Guest read access accepted as mitigation for data fetches firing before session readiness.
 - FV Previsto values are estimates; accuracy depends on real FM/MV synced via "Aggiorna dati".
-- Pending: user may request implementing Imbattibilità Portiere and Switch logic.
+- Pending: user may request implementing the Switch (automatic bench substitutions) logic.
