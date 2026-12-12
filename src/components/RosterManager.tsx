@@ -3,7 +3,7 @@ import { Trash2, Plus, Info } from 'lucide-react';
 import type { Player, PlayerDB, Ruolo, Calendario } from '../types';
 import type { EnrichedPlayer } from '../hooks/useEnrichedTeam';
 import { SERIE_A_TEAMS, RUOLI, RUOLO_STYLES, ROSA_LIMITS, TEAM_METRICS } from '../constants';
-import { formatXfp, matchLabel, opponentTierLabel, getCoach } from '../lib/players';
+import { formatXfp, matchLabel, opponentTierLabel, getCoach, pronosticoInfo } from '../lib/players';
 import { getTitolaritaStatus, INJURED_VALUE, PANCHINA_VALUE, TITOLARE_VALUE } from '../data/titolarita';
 import { hasHardcodedStats } from '../data/stats';
 import PlayerPicker from './PlayerPicker';
@@ -239,6 +239,13 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                 })()}
                 <div className="flex justify-between items-center mt-1.5 pt-1.5 border-t border-gray-800 text-gray-400">
                   <span>Avversario: <span className="text-white">{opponentTierLabel(g.squadra, calendario) || 'Riposo'}</span></span>
+                  {(() => {
+                    const pr = pronosticoInfo(g, calendario, matchdayNum);
+                    if (!pr || pr.delta === 0) return null;
+                    const sign = pr.delta > 0 ? '+' : '';
+                    const color = pr.delta > 0 ? 'text-green-400' : 'text-red-400';
+                    return <span>Pronostico: <span className="text-white">{pr.outcome}</span> <span className={`font-semibold ${color}`}>({sign}{pr.delta.toFixed(1)} FV)</span></span>;
+                  })()}
                   {(() => {
                     const coach = getCoach(g.squadra);
                     if (!coach) return null;

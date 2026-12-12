@@ -126,6 +126,73 @@ function opponentFvModifier(opponent: string, isHome: boolean): number {
   return mod;
 }
 
+import type { MatchPrediction } from '../data/predictions';
+
+// FV delta from the match prediction (esito 1X2 + gol attesi), shared by
+// calcolaXfp and the UI indicator so the card shows exactly what was applied.
+function predictionDelta(ruolo: Player['ruolo'], isHome: boolean, prediction: MatchPrediction): number {
+  let delta = 0;
+
+  // Gol attesi contro: malus difensivo se la squadra subisce spesso
+  const concedeProb = isHome ? prediction.homeConcedeProb : prediction.awayConcedeProb;
+  if (concedeProb > 0.35) {
+    const concedeExcess = (concedeProb - 0.35) / 0.65;
+    if (ruolo === 'P') delta -= concedeExcess * 0.4;
+    else if (ruolo === 'D') delta -= concedeExcess * 0.3;
+  }
+
+  // Bonus offensivo se l'avversario subisce 2+ gol
+  const opponentConcede = isHome ? prediction.awayConcedeProb : prediction.homeConcedeProb;
+  if (ruolo === 'A' && opponentConcede > 0.35) {
+    delta += ((opponentConcede - 0.35) / 0.65) * 0.4;
+  } else if (ruolo === 'C' && opponentConcede > 0.40) {
+    delta += ((opponentConcede - 0.40) / 0.60) * 0.2;
+  }
+
+  // Esito previsto: squadra favorita -> piu bonus per A/C, piu imbattibilita per P/D
+  const winProb = isHome ? prediction.homeWinProb : prediction.awayWinProb;
+  const loseProb = isHome ? prediction.awayWinProb : prediction.homeWinProb;
+  if (winProb > 0.45) {
+    const fav = winProb - 0.45;
+    if (ruolo === 'A') delta += fav * 0.8;
+    else if (ruolo === 'C') delta += fav * 0.5;
+    else if (ruolo === 'D' || ruolo === 'P') delta += fav * 0.4;
+  } else if (loseProb > 0.35) {
+    // Squadra sfavorita: meno bonus per gli attaccanti, piu rischio per la difesa
+    const dog = loseProb - 0.35;
+    if (ruolo === 'A') delta -= dog * 0.6;
+    else if (ruolo === 'P') delta -= dog * 0.5;
+    else if (ruolo === 'D') delta -= dog * 0.4;
+  }
+
+  return delta;
+}
+
+export interface PronosticoInfo {
+  outcome: 'Vittoria' | 'Pareggio' | 'Sconfitta';
+  delta: number;
+}
+
+// Indicator for the player card: which prediction outcome applies and how
+// many FV points it added/removed.
+export function pronosticoInfo(
+  giocatore: Player,
+  calendario: Calendario,
+  matchdayNum: number,
+): PronosticoInfo | null {
+  const partita = calendario[giocatore.squadra];
+  if (!partita) return null;
+  const prediction = getTeamPrediction(giocatore.squadra, calendario, tierOf);
+  if (!prediction) return null;
+
+  const winProb = partita.casa ? prediction.homeWinProb : prediction.awayWinProb;
+  const loseProb = partita.casa ? prediction.awayWinProb : prediction.homeWinProb;
+  const outcome: PronosticoInfo['outcome'] =
+    winProb >= loseProb ? 'Vittoria' : winProb >= 0.3 ? 'Pareggio' : 'Sconfitta';
+
+  return { outcome, delta: predictionDelta(giocatore.ruolo, partita.casa, prediction) };
+}
+
 export interface XfpOptions {
   imbattibilitaPortiere?: boolean;
 }
@@ -179,24 +246,10 @@ export function calcolaXfp(
     }
   }
 
-  // --- Impatto Pronostici (Forebet/NerdyTips) ---
+  // --- Impatto Pronostici (Forebet/NerdyTips): esito 1X2 + gol attesi ---
   const prediction = getTeamPrediction(giocatore.squadra, calendario, tierOf);
   if (prediction) {
-    const concedeProb = isHome ? prediction.homeConcedeProb : prediction.awayConcedeProb;
-    // Alta probabilita di subire: malus realistico per portieri e difensori
-    if (concedeProb > 0.35) {
-      const concedeExcess = (concedeProb - 0.35) / 0.65;
-      if (giocatore.ruolo === 'P') fv -= concedeExcess * 0.4;
-      else if (giocatore.ruolo === 'D') fv -= concedeExcess * 0.3;
-    }
-
-    // Bonus probabile per attaccanti/centrocampisti contro difese che presidiano male
-    const opponentConcede = isHome ? prediction.awayConcedeProb : prediction.homeConcedeProb;
-    if (giocatore.ruolo === 'A' && opponentConcede > 0.35) {
-      fv += ((opponentConcede - 0.35) / 0.65) * 0.4;
-    } else if (giocatore.ruolo === 'C' && opponentConcede > 0.40) {
-      fv += ((opponentConcede - 0.40) / 0.60) * 0.2;
-    }
+    fv += predictionDelta(giocatore.ruolo, isHome, prediction);
   }
 
   // Regola Imbattibilità Portiere: fino a +1 in base alla probabilità di non subire gol
