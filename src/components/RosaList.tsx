@@ -113,7 +113,7 @@ export default function RosaList({ players, onRemove, onClose, onReload, calenda
                 </div>
                 <div className="text-right w-16">
                   <div className="font-black text-green-400">{formatXfp(g, calendario, matchdayNum)}</div>
-                  <div className="text-[9px] text-gray-500 uppercase">xFP</div>
+                  <div className="text-[9px] text-gray-500 uppercase">FV Prev.</div>
                 </div>
                 <button
                   onClick={() => onRemove(g.id)}

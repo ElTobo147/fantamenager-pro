@@ -62,7 +62,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
             Schieramento Automatico
           </h2>
           <p className="text-xs text-gray-400 mb-4">
-            L'algoritmo simula tutti i moduli e seleziona l'11 con la somma xFP piu alta.
+            L'algoritmo simula tutti i moduli e seleziona l'11 con la somma di FV Previsto piu alta.
           </p>
 
           {hasEnough ? (
@@ -72,7 +72,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                 <span className="text-2xl font-black text-green-400">{bestModulo}</span>
               </div>
               <div className="flex justify-between items-center mt-2">
-                <span className="text-sm text-gray-400">xFP totale:</span>
+                <span className="text-sm text-gray-400">Totale Previsto:</span>
                 <span className="text-lg font-bold text-white">{autoCalc!.totaleXfp.toFixed(1)}</span>
               </div>
             </div>
@@ -93,7 +93,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                 </div>
                 <div className="text-right shrink-0 ml-2">
                   <div className="text-xl font-black text-yellow-400">{formatXfp(formazione.capitano, calendario, matchdayNum)}</div>
-                  <div className="text-[10px] text-gray-400">xFP</div>
+                  <div className="text-[10px] text-gray-400">FV Previsto</div>
                 </div>
               </div>
               <p className="text-[10px] text-gray-400 mt-2">
@@ -139,13 +139,15 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
           {showDetails && (
             <div className="mt-3 space-y-2 text-xs text-gray-400 bg-gray-900/50 rounded-lg p-3 border border-gray-700/40">
               <div className="flex items-center gap-1.5 text-gray-300 font-semibold">
-                <TrendingUp className="w-3.5 h-3.5 text-green-400" /> Come viene calcolato l'xFP
+                <TrendingUp className="w-3.5 h-3.5 text-green-400" /> Come viene calcolato il FV Previsto
               </div>
-              <p>• Base: quotazione × 0.15</p>
-              <p>• xG e xA pesati per ruolo</p>
-              <p>• +0.3 casa / -0.2 trasferta</p>
-              <p>• Malus vs top team (tier S/A)</p>
-              <p>• Bonus vs squadre deboli (tier C/D)</p>
+              <p>• Base: Fantamedia reale (FM) del giocatore</p>
+              <p>• Aggiustamento per difficoltà dell'avversario</p>
+              <p>• +0.15 casa / -0.1 trasferta</p>
+              <p>• Malus vs top team, bonus vs squadre deboli</p>
+              <p>• Modulo allenatore e rischio turnover coppe</p>
+              <p>• Malus pronostici difensivi, bonus offensivi</p>
+              <p>• Risultato tra 4.5 e 10.5 · 0 se infortunato</p>
               <div className="flex items-center gap-1.5 text-gray-300 font-semibold pt-1">
                 <Shield className="w-3.5 h-3.5 text-blue-400" /> Allenatori
               </div>
@@ -233,7 +235,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
           <div className="mt-4 bg-gray-800/70 backdrop-blur p-4 rounded-2xl border border-gray-700/60 shadow-xl">
             <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-green-400" />
-              Dettaglio Titolari — xFP per giocatore
+              Dettaglio Titolari — FV Previsto per giocatore
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {(['P', 'D', 'C', 'A'] as const).flatMap((r) =>

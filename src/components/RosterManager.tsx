@@ -167,7 +167,7 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                 </div>
                 <div className="ml-auto text-right pr-6">
                   <div className="text-2xl font-black text-green-400">{formatXfp(g, calendario, matchdayNum)}</div>
-                  <div className="text-[10px] text-gray-400 uppercase">xFP atteso</div>
+                  <div className="text-[10px] text-gray-400 uppercase">FV Previsto</div>
                 </div>
               </div>
               <div className="bg-gray-900/60 rounded-lg p-2.5 text-xs border border-gray-700/50">
@@ -195,7 +195,7 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                         <span className="text-gray-500">N/D</span>
                       )}
                     </span>
-                    <span>xFP: <span className="text-white">{formatXfp(g, calendario, matchdayNum)}</span></span>
+                    <span>FV Previsto: <span className="text-white">{formatXfp(g, calendario, matchdayNum)}</span></span>
                   </div>
                   {g.liveTitolaritaFound && (() => {
                     const status = getTitolaritaStatus(matchdayNum, g.nome, g.squadra);

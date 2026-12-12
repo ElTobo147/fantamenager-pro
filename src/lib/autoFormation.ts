@@ -93,15 +93,15 @@ export function calcolaFormazioneOttimale(
 export function formazioneToWhatsApp(formazione: Formazione, calendario: Calendario, matchdayNum: number): string {
   const lines: string[] = [];
   lines.push(`⚽ *FantaManager Pro — Modulo ${formazione.modulo} · Giornata ${matchdayNum}*`);
-  lines.push(`Punteggio atteso: *${formazione.totaleXfp.toFixed(1)}*`);
+  lines.push(`Punteggio totale previsto: *${formazione.totaleXfp.toFixed(1)}*`);
   if (formazione.capitano) {
     const capXfp = calcolaXfp(formazione.capitano, calendario, matchdayNum);
     const capBonus = (capXfp - Math.floor(capXfp)).toFixed(1);
-    lines.push(`👑 *Capitano: ${formazione.capitano.nome}* (${formazione.capitano.squadra}) — xFP ${capXfp.toFixed(1)} (bonus pagella +${capBonus})`);
+    lines.push(`👑 *Capitano: ${formazione.capitano.nome}* (${formazione.capitano.squadra}) — FV Previsto ${capXfp.toFixed(1)} (bonus pagella +${capBonus})`);
   }
   if (formazione.viceCapitano) {
     const viceXfp = calcolaXfp(formazione.viceCapitano, calendario, matchdayNum);
-    lines.push(`⭐ *Vice: ${formazione.viceCapitano.nome}* (${formazione.viceCapitano.squadra}) — xFP ${viceXfp.toFixed(1)}`);
+    lines.push(`⭐ *Vice: ${formazione.viceCapitano.nome}* (${formazione.viceCapitano.squadra}) — FV Previsto ${viceXfp.toFixed(1)}`);
   }
   lines.push('');
 
@@ -113,7 +113,7 @@ export function formazioneToWhatsApp(formazione: Formazione, calendario: Calenda
       const isCap = formazione.capitano?.id === p.id;
       const isVice = formazione.viceCapitano?.id === p.id;
       const marker = isCap ? ' 👑' : isVice ? ' ⭐' : '';
-      lines.push(`  ${p.nome} (${p.squadra}) — xFP ${xfp}${marker}`);
+      lines.push(`  ${p.nome} (${p.squadra}) — FV ${xfp}${marker}`);
     });
     lines.push('');
   });
@@ -121,7 +121,7 @@ export function formazioneToWhatsApp(formazione: Formazione, calendario: Calenda
   lines.push('*Panchina:*');
   formazione.panchina.forEach((p) => {
     const xfp = calcolaXfp(p, calendario, matchdayNum).toFixed(1);
-    lines.push(`  ${p.nome} (${p.squadra}) — xFP ${xfp}`);
+    lines.push(`  ${p.nome} (${p.squadra}) — FV ${xfp}`);
   });
 
   return lines.join('\n');

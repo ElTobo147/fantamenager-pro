@@ -240,7 +240,7 @@ function App() {
               </div>
               <div>
                 <h1 className="text-lg md:text-xl font-bold text-white leading-tight">FantaManager Pro</h1>
-                <p className="text-xs text-gray-400">Serie A 2026/2027 — Valutazione Dinamica xFP</p>
+                <p className="text-xs text-gray-400">Serie A 2026/2027 — Previsione Fantavoto</p>
               </div>
             </div>
             <div className="flex-1 min-w-4" />

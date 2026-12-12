@@ -22,7 +22,7 @@ export default function PitchPlayer({ player, calendario, matchdayNum, size = 'm
       </div>
       <div className="bg-gray-900/80 backdrop-blur rounded-md px-2 py-0.5 text-center max-w-[90px]">
         <div className="text-[11px] font-semibold text-white truncate leading-tight">{player.nome}</div>
-        <div className={`text-[10px] ${style.text} font-bold`}>xFP {formatXfp(player, calendario, matchdayNum)}</div>
+        <div className={`text-[10px] ${style.text} font-bold`}>FV {formatXfp(player, calendario, matchdayNum)}</div>
       </div>
     </div>
   );

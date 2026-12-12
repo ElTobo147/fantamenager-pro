@@ -1,5 +1,4 @@
-import type { Player, Calendario, TeamTier, CoachInfo, PlayerStatsData } from '../types';
-import { TEAM_METRICS } from '../constants';
+import type { Player, Calendario, TeamTier, CoachInfo } from '../types';
 import { getTitolarita, INJURED_VALUE } from '../data/titolarita';
 import { getTurnoverRisk, isEuroTeam, getTeamCompetition } from '../data/europeanFixtures';
 import { getTeamPrediction } from '../data/predictions';
@@ -109,6 +108,24 @@ function coachModifier(playerTeam: string, ruolo: Player['ruolo']): number {
   return 0;
 }
 
+// --- Previsione Fantavoto (FV Previsto) ---
+// Scala realistica del voto fantasy: base = FantaMedia reale del giocatore,
+// corretta per avversario, casa/trasferta, allenatore, turnover e pronostici.
+// Risultato sempre tra 4.5 e 10.5 per un giocatore schierabile; 0 se infortunato,
+// squalificato o in riposo.
+const FV_FALLBACK = 6.0;
+const FV_BENCH_ANCHOR = 5.5;
+const FV_MIN = 4.5;
+const FV_MAX = 10.5;
+
+// Adjustments on the real Fantavoto scale (points of voto, not xFP points)
+function opponentFvModifier(opponent: string, isHome: boolean): number {
+  const strength: Record<TeamTier, number> = { S: -0.45, A: -0.2, B: 0, C: 0.15, D: 0.3 };
+  let mod = strength[tierOf(opponent)];
+  mod += isHome ? 0.15 : -0.1;
+  return mod;
+}
+
 export function calcolaXfp(
   giocatore: Player,
   calendario: Calendario,
@@ -124,102 +141,69 @@ export function calcolaXfp(
   const titolarita = giocatore.percentualeTitolarita != null
     ? giocatore.percentualeTitolarita
     : getTitolarita(matchdayNum, giocatore.nome, giocatore.squadra);
-  if (titolarita === INJURED_VALUE) return 0;
+  // Injured or suspended (titolarita 0%): no expected voto
+  if (titolarita === INJURED_VALUE || titolarita <= 0) return 0;
 
   const isHome = partita.casa;
   const opponent = partita.avversario;
-
-  // Base from quotazione
-  let xfp = giocatore.qt * 0.15;
-
-  // xG / xA contribution
   const stats = giocatore.stats;
-  if (stats) {
-    if (giocatore.ruolo === 'A') {
-      xfp += stats.xg * 1.2 + stats.xa * 0.6;
-    } else if (giocatore.ruolo === 'C') {
-      xfp += stats.xg * 0.8 + stats.xa * 1.0;
-    } else if (giocatore.ruolo === 'D') {
-      xfp += stats.xg * 0.5 + stats.xa * 0.3;
-    } else {
-      xfp += stats.xg * 0.3;
-    }
 
-    // A real FantaMedia is a direct signal for the ideal-formation ranking.
-    if (stats.fm != null && stats.fm > 0) {
-      xfp += (stats.fm - 6) * 0.6;
-    }
+  // Base: real FantaMedia (or real media voto), falling back to a
+  // quotazione-based estimate for players without stats yet.
+  let fv: number;
+  if (stats?.fm != null && stats.fm > 0) {
+    fv = stats.fm;
+  } else if (stats?.mv != null && stats.mv > 0) {
+    fv = stats.mv;
+  } else {
+    fv = FV_FALLBACK + Math.max(-0.5, Math.min(1.0, (giocatore.qt - 20) * 0.02));
   }
 
-  // Team metrics
-  const metrics = TEAM_METRICS[giocatore.squadra];
-  if (metrics) {
-    xfp += (metrics.xG - 9.4) * 0.2;
-    xfp += (metrics.goals - 9) * 0.08;
-  }
+  // Opponent difficulty + home advantage
+  fv += opponentFvModifier(opponent, isHome);
 
-  // Home/away + opponent tier
-  xfp += opponentModifier(giocatore.squadra, opponent, isHome);
+  // Coach style (damped: half of the xFP-scale modifiers)
+  fv += coachModifier(giocatore.squadra, giocatore.ruolo) * 0.5;
 
-  // Coach style
-  xfp += coachModifier(giocatore.squadra, giocatore.ruolo);
-
-  // --- Rischio Turnover (Coppe Europee) ---
-  // Se la squadra gioca una partita europea entro 4 giorni, riduci xFP
+  // --- Rischio Turnover (Coppe Europee): riposa o viene fresco, voto atteso giu ---
   const matchDate = getMatchdayDate(matchdayNum);
   if (isEuroTeam(giocatore.squadra)) {
     const turnover = getTurnoverRisk(giocatore.squadra, matchDate);
     if (turnover.risk > 0) {
-      // Il turnover colpisce più forte i titolari "importanti" che potrebbero essere riposati
-      // Portieri e difensori sono più colpiti (rotazione difensiva frequente)
-      let turnoverPenalty = turnover.risk;
-      if (giocatore.ruolo === 'P') turnoverPenalty *= 1.0;
-      else if (giocatore.ruolo === 'D') turnoverPenalty *= 0.9;
-      else if (giocatore.ruolo === 'C') turnoverPenalty *= 0.7;
-      else if (giocatore.ruolo === 'A') turnoverPenalty *= 0.6;
-
-      // Applica il malus: riduce l'xFP proporzionalmente al rischio
-      xfp *= (1 - turnoverPenalty);
+      fv -= turnover.risk * 0.8;
     }
   }
 
   // --- Impatto Pronostici (Forebet/NerdyTips) ---
-  // Se la squadra del giocatore ha alta probabilità di subire 1.5+ gol,
-  // applica un forte malus a portieri e difensori
   const prediction = getTeamPrediction(giocatore.squadra, calendario, tierOf);
   if (prediction) {
-    const isHome = partita.casa;
     const concedeProb = isHome ? prediction.homeConcedeProb : prediction.awayConcedeProb;
-
-    // Soglia: se probabilità di subire 2+ gol > 35%, applica malus difensivo
+    // Alta probabilita di subire: malus realistico per portieri e difensori
     if (concedeProb > 0.35) {
-      const concedeExcess = (concedeProb - 0.35) / 0.65; // normalizza 0-1
-      if (giocatore.ruolo === 'P') {
-        xfp *= (1 - concedeExcess * 0.50); // fino a -50% per portieri
-      } else if (giocatore.ruolo === 'D') {
-        xfp *= (1 - concedeExcess * 0.40); // fino a -40% per difensori
-      }
+      const concedeExcess = (concedeProb - 0.35) / 0.65;
+      if (giocatore.ruolo === 'P') fv -= concedeExcess * 0.4;
+      else if (giocatore.ruolo === 'D') fv -= concedeExcess * 0.3;
     }
 
-    // Bonus per attaccanti se la loro squadra ha alta probabilità di segnare
-    // (il pronostico indica che la squadra avversaria subisce molti gol)
+    // Bonus probabile per attaccanti/centrocampisti contro difese che presidiano male
     const opponentConcede = isHome ? prediction.awayConcedeProb : prediction.homeConcedeProb;
     if (giocatore.ruolo === 'A' && opponentConcede > 0.35) {
-      const scoringExcess = (opponentConcede - 0.35) / 0.65;
-      xfp *= (1 + scoringExcess * 0.30); // fino a +30% per attaccanti
+      fv += ((opponentConcede - 0.35) / 0.65) * 0.4;
     } else if (giocatore.ruolo === 'C' && opponentConcede > 0.40) {
-      const scoringExcess = (opponentConcede - 0.40) / 0.60;
-      xfp *= (1 + scoringExcess * 0.15); // fino a +15% per centrocampisti
+      fv += ((opponentConcede - 0.40) / 0.60) * 0.2;
     }
   }
 
-  // Titolarita multiplier
-  xfp *= titolarita;
+  // Probabilita di bonus/malus personale (pagella): contributo ridotto
+  fv += giocatore.bonus * 0.5;
 
-  // Bonus
-  xfp += giocatore.bonus;
+  // Titolarita: chi non e titolare si avvicina al voto da panchina (5.5)
+  if (titolarita < 1) {
+    fv = FV_BENCH_ANCHOR + (fv - FV_BENCH_ANCHOR) * titolarita;
+  }
 
-  return Math.max(0, xfp);
+  // Keep the prediction on the realistic Fantacalcio scale
+  return Math.min(FV_MAX, Math.max(FV_MIN, fv));
 }
 
 export function formatXfp(giocatore: Player, calendario: Calendario, matchdayNum: number): string {
