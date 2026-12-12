@@ -1,5 +1,5 @@
 import type { Player, Formazione, Calendario, Module } from '../types';
-import { calcolaXfp } from './players';
+import { calcolaXfp, getTitolaritaValue } from './players';
 
 const STANDARD_MODULES: Module[] = [
   { id: '3-4-3', label: '3-4-3', D: 3, C: 4, A: 3 },
@@ -26,6 +26,7 @@ export function calcolaFormazioneOttimale(
   players: Player[],
   calendario: Calendario,
   matchdayNum: number,
+  rules?: { modificatoreDifesa: boolean },
 ): Formazione | null {
   const portieri = players
     .filter((p) => p.ruolo === 'P')
@@ -70,8 +71,16 @@ export function calcolaFormazioneOttimale(
       0,
     );
 
-    if (totaleXfp > bestScore) {
-      bestScore = totaleXfp;
+    // Modificatore Difesa: if the defense (4-5 defenders) has a high expected
+    // media voto, bonus the module. Effective bonus = avg FV above 6 per defender.
+    let defenseBonus = 0;
+    if (rules?.modificatoreDifesa && mod.D >= 4) {
+      const avgD = titD.reduce((s, p) => s + getTitolaritaValue(p, calendario, matchdayNum), 0) / titD.length;
+      if (avgD > 6) defenseBonus = (avgD - 6) * titD.length * 0.5;
+    }
+
+    if (totaleXfp + defenseBonus > bestScore) {
+      bestScore = totaleXfp + defenseBonus;
       const allTitolari = [...titP, ...titD, ...titC, ...titA];
       const sortedByXfp = [...allTitolari].sort(
         (a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum),

@@ -4,6 +4,7 @@ import type { Player, Formazione, Calendario } from '../types';
 import { RUOLO_STYLES, TEAM_METRICS } from '../constants';
 import { calcolaXfp, formatXfp, matchLabel, opponentTierLabel } from '../lib/players';
 import { calcolaFormazioneOttimale, formazioneToWhatsApp } from '../lib/autoFormation';
+import { getLeagueRules, saveLeagueRules, type LeagueRules } from '../lib/leagueRules';
 import { hasTitolaritaData, getTitolaritaStatus } from '../data/titolarita';
 import { COACHES } from '../lib/players';
 import PitchPlayer from './PitchPlayer';
@@ -18,10 +19,11 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
   const [formazione, setFormazione] = useState<Formazione | null>(null);
   const [copied, setCopied] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [rules, setRules] = useState<LeagueRules>(() => getLeagueRules());
 
   const autoCalc = useMemo(() => {
-    return calcolaFormazioneOttimale(players, calendario, matchdayNum);
-  }, [players, calendario, matchdayNum]);
+    return calcolaFormazioneOttimale(players, calendario, matchdayNum, { modificatoreDifesa: rules.modificatoreDifesa });
+  }, [players, calendario, matchdayNum, rules.modificatoreDifesa]);
 
   // Auto-calculate whenever the optimal formation changes (e.g. after "Aggiorna dati")
   useEffect(() => {
@@ -30,6 +32,12 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
 
   function calculate() {
     setFormazione(autoCalc);
+  }
+
+  function toggleRule(key: keyof LeagueRules) {
+    const next = { ...rules, [key]: !rules[key] };
+    setRules(next);
+    saveLeagueRules(next);
   }
 
   function copiaWhatsApp() {
@@ -135,6 +143,39 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
           >
             <Info className="w-3 h-3" /> {showDetails ? 'Nascondi' : 'Mostra'} dettagli valutazione
           </button>
+
+          <div className="mt-4 bg-gray-900/50 rounded-lg p-3 border border-gray-700/40">
+            <div className="flex items-center gap-1.5 text-gray-300 font-semibold text-xs mb-2">
+              <Shield className="w-3.5 h-3.5 text-blue-400" /> Regole Lega
+            </div>
+            <div className="space-y-2">
+              {([
+                { key: 'modificatoreDifesa' as const, label: 'Modificatore Difesa' },
+                { key: 'imbattibilitaPortiere' as const, label: 'Imbattibilità Portiere (+1)' },
+                { key: 'switch' as const, label: 'Switch' },
+              ]).map(({ key, label }) => (
+                <button
+                  key={key}
+                  onClick={() => toggleRule(key)}
+                  className="flex items-center justify-between w-full text-xs text-gray-400 hover:text-gray-200 transition"
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`relative inline-block w-9 h-5 rounded-full transition ${rules[key] ? 'bg-green-600' : 'bg-gray-700'}`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition transform ${rules[key] ? 'translate-x-4' : ''}`}
+                    />
+                  </span>
+                </button>
+              ))}
+            </div>
+            {rules.modificatoreDifesa && (
+              <p className="text-[10px] text-gray-500 mt-2">
+                Modulo con 4-5 difensori e media voto prevista alta: bonus nella scelta della Formazione Ideale.
+              </p>
+            )}
+          </div>
 
           {showDetails && (
             <div className="mt-3 space-y-2 text-xs text-gray-400 bg-gray-900/50 rounded-lg p-3 border border-gray-700/40">

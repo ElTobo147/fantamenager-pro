@@ -210,6 +210,9 @@ export function formatXfp(giocatore: Player, calendario: Calendario, matchdayNum
   return calcolaXfp(giocatore, calendario, matchdayNum).toFixed(1);
 }
 
+// Alias for readability where the value is used as the expected media voto.
+export const getTitolaritaValue = calcolaXfp;
+
 export function sortByXfp(players: Player[], calendario: Calendario, matchdayNum: number): Player[] {
   return [...players].sort(
     (a, b) => calcolaXfp(b, calendario, matchdayNum) - calcolaXfp(a, calendario, matchdayNum),
