@@ -169,7 +169,7 @@ function predictionDelta(ruolo: Player['ruolo'], isHome: boolean, prediction: Ma
 }
 
 export interface PronosticoInfo {
-  outcome: 'Vittoria' | 'Pareggio' | 'Sconfitta';
+  outcome: 'Vittoria' | 'Pareggio' | 'Sconfitta' | 'Match difficile';
   delta: number;
 }
 
@@ -187,10 +187,18 @@ export function pronosticoInfo(
 
   const winProb = partita.casa ? prediction.homeWinProb : prediction.awayWinProb;
   const loseProb = partita.casa ? prediction.awayWinProb : prediction.homeWinProb;
-  const outcome: PronosticoInfo['outcome'] =
+  const delta = predictionDelta(giocatore.ruolo, partita.casa, prediction);
+
+  let outcome: PronosticoInfo['outcome'] =
     winProb >= loseProb ? 'Vittoria' : winProb >= 0.3 ? 'Pareggio' : 'Sconfitta';
 
-  return { outcome, delta: predictionDelta(giocatore.ruolo, partita.casa, prediction) };
+  // Coerenza: impatto negativo (rosso) solo con Sconfitta o Match difficile.
+  // Un ruolo puo avere delta negativo nonostante la squadra favorita (es. portiere
+  // contro un avversario da 2+ gol attesi): in quel caso l'etichetta giusta e
+  // "Match difficile", non "Vittoria".
+  if (delta < 0 && outcome !== 'Sconfitta') outcome = 'Match difficile';
+
+  return { outcome, delta };
 }
 
 export interface XfpOptions {

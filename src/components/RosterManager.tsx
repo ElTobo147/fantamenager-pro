@@ -180,23 +180,20 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                   <span>Bonus: <span className="text-green-400">{g.bonus >= 0 ? `+${g.bonus}` : g.bonus}</span></span>
                 </div>
                 <div className="mt-1.5 pt-1.5 border-t border-gray-800">
-                  <div className="flex justify-between items-center text-gray-400">
-                    <span>
-                      Titolarità: {g.percentualeTitolarita != null ? (
-                        <span className={`font-semibold ${
-                          g.percentualeTitolarita === TITOLARE_VALUE ? 'text-green-400'
-                            : g.percentualeTitolarita === PANCHINA_VALUE ? 'text-yellow-400'
-                            : g.percentualeTitolarita === INJURED_VALUE ? 'text-red-400'
-                            : 'text-gray-500'
-                        }`}>
-                          {Math.round(g.percentualeTitolarita * 100)}%
-                        </span>
-                      ) : (
-                        <span className="text-gray-500">N/D</span>
-                      )}
-                    </span>
-                    <span>FV Previsto: <span className="text-white">{formatXfp(g, calendario, matchdayNum)}</span></span>
-                  </div>
+                  <span className="text-gray-400">
+                    Titolarità: {g.percentualeTitolarita != null ? (
+                      <span className={`font-semibold ${
+                        g.percentualeTitolarita === TITOLARE_VALUE ? 'text-green-400'
+                          : g.percentualeTitolarita === PANCHINA_VALUE ? 'text-yellow-400'
+                          : g.percentualeTitolarita === INJURED_VALUE ? 'text-red-400'
+                          : 'text-gray-500'
+                      }`}>
+                        {Math.round(g.percentualeTitolarita * 100)}%
+                      </span>
+                    ) : (
+                      <span className="text-gray-500">N/D</span>
+                    )}
+                  </span>
                   {g.liveTitolaritaFound && (() => {
                     const status = getTitolaritaStatus(matchdayNum, g.nome, g.squadra);
                     const statusMap = {
@@ -223,11 +220,14 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                   if (!stats) return null;
                   const isLive = g.liveStatsFound;
                   const isReal = !isLive && hasHardcodedStats(g.nome, g.squadra);
+                  const isGK = g.ruolo === 'P';
                   return (
                     <div className="space-y-1.5 mt-1.5 pt-1.5 border-t border-gray-800 text-gray-400">
                       <div className="flex justify-between items-center">
                         <span>Gol: <span className="text-white font-semibold">{stats.gol}</span> · Assist: <span className="text-white font-semibold">{stats.assist}</span></span>
-                        <span>xG: <span className="text-white">{stats.xg}</span> · xA: <span className="text-white">{stats.xa}</span>{isLive ? <span className="ml-1 text-[9px] text-green-500 italic">(live)</span> : !isReal ? <span className="ml-1 text-[9px] text-gray-500 italic">(stim.)</span> : null}</span>
+                        {!isGK && (
+                          <span>xG: <span className="text-white">{stats.xg}</span> · xA: <span className="text-white">{stats.xa}</span>{isLive ? <span className="ml-1 text-[9px] text-green-500 italic">(live)</span> : !isReal ? <span className="ml-1 text-[9px] text-gray-500 italic">(stim.)</span> : null}</span>
+                        )}
                       </div>
                       <div className="flex justify-between items-center">
                         <span>FM: <span className="text-white font-semibold">{stats.fm != null ? stats.fm.toFixed(2) : '—'}</span></span>
@@ -237,7 +237,7 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                     </div>
                   );
                 })()}
-                <div className="flex justify-between items-center mt-1.5 pt-1.5 border-t border-gray-800 text-gray-400">
+                <div className="grid grid-cols-2 gap-2 mt-1.5 pt-1.5 border-t border-gray-800 text-gray-400">
                   <span>Avversario: <span className="text-white">{opponentTierLabel(g.squadra, calendario) || 'Riposo'}</span></span>
                   {(() => {
                     const pr = pronosticoInfo(g, calendario, matchdayNum);
