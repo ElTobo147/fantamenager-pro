@@ -286,7 +286,10 @@ export function formatXfp(
   matchdayNum: number,
   opts?: XfpOptions,
 ): string {
-  return calcolaXfp(giocatore, calendario, matchdayNum, opts).toFixed(1);
+  // Round to the nearest half voto (5.5, 6.0, 6.5...) like real Fantacalcio
+  // grades. The exact decimal stays internal for Formazione Ideale ranking.
+  const fv = calcolaXfp(giocatore, calendario, matchdayNum, opts);
+  return (Math.round(fv * 2) / 2).toFixed(1);
 }
 
 // Alias for readability where the value is used as the expected media voto.
