@@ -6,6 +6,7 @@ import { SERIE_A_TEAMS, RUOLI, RUOLO_STYLES, ROSA_LIMITS, TEAM_METRICS } from '.
 import { formatXfp, matchLabel, opponentTierLabel, getCoach, pronosticoInfo } from '../lib/players';
 import { getTitolaritaStatus, INJURED_VALUE, PANCHINA_VALUE, TITOLARE_VALUE } from '../data/titolarita';
 import { hasHardcodedStats } from '../data/stats';
+import { injuryReturnLabel } from '../hooks/useEnrichedTeam';
 import PlayerPicker from './PlayerPicker';
 
 interface Props {
@@ -196,6 +197,7 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                   </span>
                   {g.liveTitolaritaFound && (() => {
                     const status = getTitolaritaStatus(matchdayNum, g.nome, g.squadra);
+                    const isGK = status === 'infortunato';
                     const statusMap = {
                       titolare: { label: 'Titolare nelle probabili formazioni', color: 'text-green-500' },
                       panchina: { label: 'In panchina nelle probabili formazioni', color: 'text-yellow-500' },
@@ -206,11 +208,21 @@ export default function RosterManager({ players, onAdd, onRemove, calendario, ma
                     const info = statusMap[status];
                     if (!info.label) return null;
                     return (
-                      <div className="flex items-center gap-1 mt-1.5">
-                        <Info className={`w-3 h-3 shrink-0 ${info.color}`} />
-                        <span className={`text-[10px] ${info.color}`}>
-                          {info.label}
-                        </span>
+                      <div className="flex flex-col gap-0.5 mt-1.5">
+                        <div className="flex items-center gap-1">
+                          <Info className={`w-3 h-3 shrink-0 ${info.color}`} />
+                          <span className={`text-[10px] ${info.color}`}>
+                            {info.label}
+                          </span>
+                        </div>
+                        {isGK && (
+                          <div className="flex items-center gap-1">
+                            <Info className="w-3 h-3 shrink-0 text-red-400/80" />
+                            <span className="text-[10px] text-red-300/90 font-medium">
+                              {injuryReturnLabel(g.notaInfortunio)}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}

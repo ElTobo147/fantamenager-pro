@@ -24,6 +24,7 @@ export interface Player extends PlayerDB {
   percentualeTitolarita: number;
   stats?: PlayerStatsData | null;
   xfp?: number;
+  notaInfortunio?: string | null;
 }
 
 export interface MatchInfo {

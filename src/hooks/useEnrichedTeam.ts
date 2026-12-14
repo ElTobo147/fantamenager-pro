@@ -88,6 +88,25 @@ function findLiveStat(
 }
 
 /**
+ * Find the injury note (return time) for a player from live injury data.
+ */
+function findInjuryNote(
+  injuries: LiveInjuryRow[],
+  matchdayNum: number,
+  nome: string,
+  squadra: string,
+): string | null {
+  for (const inj of injuries) {
+    if (inj.matchday !== matchdayNum && inj.matchday !== 0) continue;
+    if (inj.squadra !== squadra) continue;
+    for (const p of inj.players) {
+      if (namesMatch(p.nome, nome) && p.nota && p.nota.trim()) return p.nota.trim();
+    }
+  }
+  return null;
+}
+
+/**
  * Find titolarita for a player from live formation/injury data.
  * Returns the numeric multiplier (1.0, 0.5, 0.3, or 0).
  */
@@ -140,6 +159,13 @@ export interface EnrichedPlayer extends Player {
   liveTitolaritaFound: boolean;
 }
 
+// Return-time label for injured players: use the source note when available,
+// otherwise "da valutare" (the site gives no date).
+export function injuryReturnLabel(nota: string | null | undefined): string {
+  const clean = (nota ?? '').replace(/\s+/g, ' ').trim();
+  return clean ? `Rientro: ${clean}` : 'Rientro: da valutare';
+}
+
 /**
  * The core merge function: takes the roster and live data, returns enriched players
  * with stats and titolarita joined by player name.
@@ -159,8 +185,9 @@ export function enrichRoster(
     const baseStats = getPlayerStats(p.nome, p.squadra, p.ruolo, p.qt);
     const mergedStats = mergeStats(baseStats, liveStat);
 
-    // 2. Find live titolarita
+    // 2. Find live titolarita + injury note (return time)
     const liveTit = findLiveTitolarita(liveFormations, liveInjuries, matchdayNum, p.nome, p.squadra);
+    const notaInfortunio = findInjuryNote(liveInjuries, matchdayNum, p.nome, p.squadra);
     const hasLiveData = liveFormations.some((f) => f.matchday === matchdayNum) ||
                         liveInjuries.some((f) => f.matchday === matchdayNum);
     const titolarita = hasLiveData
@@ -171,6 +198,7 @@ export function enrichRoster(
       ...p,
       stats: mergedStats,
       percentualeTitolarita: titolarita,
+      notaInfortunio,
       liveStatsFound: !!liveStat,
       liveTitolaritaFound: liveTit !== null,
     } as EnrichedPlayer;

@@ -4,6 +4,7 @@ import type { EnrichedPlayer } from '../hooks/useEnrichedTeam';
 import { RUOLO_STYLES, RUOLI } from '../constants';
 import { formatXfp, matchLabel } from '../lib/players';
 import { getTitolaritaStatus, hasTitolaritaData } from '../data/titolarita';
+import { injuryReturnLabel } from '../hooks/useEnrichedTeam';
 
 interface Props {
   players: EnrichedPlayer[];
@@ -110,6 +111,11 @@ export default function RosaList({ players, onRemove, onClose, onReload, calenda
                             : 'Non convocato'
                       : 'N/D'}
                   </span>
+                  {status === 'infortunato' && (
+                    <p className="text-[10px] text-red-300/90 font-medium mt-0.5 max-w-[110px] leading-tight">
+                      {injuryReturnLabel(g.notaInfortunio)}
+                    </p>
+                  )}
                 </div>
                 <div className="text-right w-16">
                   <div className="font-black text-green-400">{formatXfp(g, calendario, matchdayNum)}</div>

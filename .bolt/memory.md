@@ -20,6 +20,7 @@
 - Day selector shared across listone, formazione, pronostici screens (current giornata state).
 - Player card layout: Avversario / Pronostico / Allenatore as a 2-column grid (stacking on narrow mobile) with `gap-2` spacing.
 - "Regole Lega" panel in FormationView: three toggle switches (green when active) under evaluation details.
+- Injury display: injury note/return-time shown next to/below the red "Infortunato"/"Indisponibile" badge across RosterManager, RosaList, and FormationView (both titolari detail and on-field shirts).
 
 ## Decisions, constraints & rationale
 
@@ -29,14 +30,11 @@
 - Backend: row-level security with roles. Shared data (stats, formazioni, infortuni, allenatori, classifica, data sources, sync log, team tiers) loads as guest role — guest read grants required on all shared tables. Rosters user-private (owner read/write).
 - FV Previsto (Previsione Fantavoto): base from real Fantamedia (fallback MV, then quote estimate), adjusted by opponent difficulty, home/away, coach style, rotation risk, projections, bonus probability; clamped 4.5–10.5. Formation totals labeled "Totale Previsto"; WhatsApp export uses "FV"/"Punteggio totale previsto".
 - Match predictions (Pronostici / MatchInsights: 1X2 + expected goals) feed FV Previsto: win bonuses attackers/offensive midfielders (up to ~+0.5), small GK/DF boost via clean-sheet probability; loss reduces attacker bonus and adds GK/DF malus. Applied to base vote before clamp.
-- Player card indicator: label always consistent with sign/color of the delta — positive "Vittoria"/"Pareggio" (green), negative "Sconfitta"/"Match difficile" (red), hidden when neutral. Same computed value as calculator and Formazione Ideale (fixed past label-only discrepancy for GK/DF).
+- Player card indicator: label always consistent with sign/color of the delta — positive "Vittoria"/"Pareggio" (green), negative "Sconfitta"/"Match difficile" (red), hidden when neutral. Same computed value as calculator and Formazione Ideale.
 - Player card data hygiene: single "FV Previsto" display (large top-right only); xG/xA hidden for goalkeepers (role P).
-- FV Previsto display rounding: all visible values (player card, Listone, on-field shirts, formation details) rounded to nearest 0.5 via `Math.round(fv * 2) / 2`, like real Fantacalcio votes. Exact decimal kept internally for Formazione Ideale sorting and tie-breaking — display-only change, rankings unaffected.
-- "Regole Lega" toggles persisted in localStorage (device-local), applied in Formazione Ideale and displays:
-  - Modificatore Difesa: bonus to 4–5 defender modules when defense's average FV Previsto ≥ 6.
-  - Imbattibilità Portiere: GK expected bonus 0–1 proportional to clean-sheet probability; affects FV Previsto everywhere and GK selection.
-  - Third switch persisted but not yet wired in (proposed: automatic bench substitutions).
-- No existing functionality removed (captain, bench, WhatsApp export unchanged).
+- FV Previsto display rounding: all visible values rounded to nearest 0.5 via `Math.round(fv * 2) / 2`; exact decimal kept internally for Formazione Ideale sorting.
+- "Regole Lega" toggles persisted in localStorage (device-local): Modificatore Difesa (4–5 defender bonus when avg FV Previsto ≥ 6); Imbattibilità Portiere (GK bonus 0–1 by clean-sheet probability, affects FV Previsto everywhere). Third switch persisted but not wired (proposed: automatic bench substitutions).
+- Injury return-time feature: sync already stores injury reason/return text in `nota` field of team_injuries `players`; the note is now threaded through `useEnrichedTeam`/`useLiveData` to player cards and displayed as "Rientro: …" (fallback "Rientro: da valutare" when source lacks a date). Older DB entries show text after next "Aggiorna dati". No other functionality removed (captain, bench, WhatsApp export unchanged).
 
 ## Open questions & assumptions
 

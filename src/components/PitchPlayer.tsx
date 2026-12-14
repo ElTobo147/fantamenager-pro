@@ -1,6 +1,7 @@
 import type { Player, Ruolo, Calendario } from '../types';
 import { RUOLO_STYLES } from '../constants';
 import { formatXfp } from '../lib/players';
+import { injuryReturnLabel } from '../hooks/useEnrichedTeam';
 
 interface Props {
   player: Player;
@@ -24,6 +25,11 @@ export default function PitchPlayer({ player, calendario, matchdayNum, size = 'm
       <div className="bg-gray-900/80 backdrop-blur rounded-md px-2 py-0.5 text-center max-w-[90px]">
         <div className="text-[11px] font-semibold text-white truncate leading-tight">{player.nome}</div>
         <div className={`text-[10px] ${style.text} font-bold`}>FV {formatXfp(player, calendario, matchdayNum, xfpOpts)}</div>
+        {player.percentualeTitolarita === 0 && (
+          <div className="text-[9px] text-red-300 leading-tight" title={player.notaInfortunio ?? undefined}>
+            {injuryReturnLabel(player.notaInfortunio)}
+          </div>
+        )}
       </div>
     </div>
   );

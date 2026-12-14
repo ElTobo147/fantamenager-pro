@@ -6,6 +6,7 @@ import { calcolaXfp, formatXfp, matchLabel, opponentTierLabel } from '../lib/pla
 import { calcolaFormazioneOttimale, formazioneToWhatsApp } from '../lib/autoFormation';
 import { getLeagueRules, saveLeagueRules, type LeagueRules } from '../lib/leagueRules';
 import { hasTitolaritaData, getTitolaritaStatus } from '../data/titolarita';
+import { injuryReturnLabel } from '../hooks/useEnrichedTeam';
 import { COACHES } from '../lib/players';
 import PitchPlayer from './PitchPlayer';
 
@@ -309,6 +310,11 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                           {coach && <span className="ml-1 text-gray-500">· {coach.stile}</span>}
                           {status !== 'nd' && <span className={`ml-1 ${status === 'titolare' ? 'text-green-400' : status === 'panchina' ? 'text-yellow-400' : status === 'infortunato' ? 'text-red-400' : 'text-gray-500'}`}>· {status}</span>}
                         </div>
+                        {status === 'infortunato' && (
+                          <div className="text-[10px] text-red-300 font-medium">
+                            {injuryReturnLabel(p.notaInfortunio)}
+                          </div>
+                        )}
                       </div>
                       <span className="text-green-400 font-bold text-sm shrink-0">{formatXfp(p, calendario, matchdayNum, xfpOpts)}</span>
                     </div>
