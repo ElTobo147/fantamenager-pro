@@ -85,9 +85,11 @@ export default function Login() {
 
       <div className="relative w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-green-400 to-green-600 rounded-2xl font-bold text-3xl text-white shadow-lg shadow-green-600/30 mb-4">
-            FM
-          </div>
+          <img
+            src="/IMG-20261214-WA0039.jpg"
+            alt="Stemma FantaManager Pro"
+            className="inline-block w-20 h-20 object-cover rounded-2xl shadow-xl shadow-black/40 ring-2 ring-amber-300/60 mb-4"
+          />
           <h1 className="text-2xl font-bold text-white">FantaManager Pro</h1>
           <p className="text-sm text-gray-400 mt-1">
             Serie A 2026/2027 — {isSignup ? 'Crea il tuo account per iniziare' : 'Accedi alla tua rosa personale'}

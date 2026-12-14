@@ -235,9 +235,11 @@ function App() {
         <div className="max-w-6xl mx-auto px-4 py-3.5">
           <div className="flex items-center gap-3 overflow-x-auto fm-nav-scroll whitespace-nowrap">
             <div className="flex items-center gap-3 shrink-0">
-              <div className="w-10 h-10 bg-gradient-to-br from-green-400 to-green-600 rounded-xl flex items-center justify-center font-bold text-xl text-white shadow-lg shadow-green-600/30">
-                FM
-              </div>
+              <img
+                src="/IMG-20261214-WA0039.jpg"
+                alt="Stemma FantaManager Pro"
+                className="w-11 h-11 rounded-xl object-cover shadow-lg shadow-black/30 ring-1 ring-amber-300/50"
+              />
               <div>
                 <h1 className="text-lg md:text-xl font-bold text-white leading-tight">FantaManager Pro</h1>
                 <p className="text-xs text-gray-400">Serie A 2026/2027 — Previsione Fantavoto</p>
