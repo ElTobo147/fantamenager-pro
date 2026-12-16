@@ -282,7 +282,7 @@ async function fetchEspnScoreboardForm(): Promise<Map<string, string[]>> {
   try {
     const fmt = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
     const today = new Date();
-    const from = new Date(today.getTime() - 60 * 24 * 60 * 60 * 1000);
+    const from = new Date(today.getTime() - 45 * 24 * 60 * 60 * 1000);
     const scoreboardUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard?dates=${fmt(from)}-${fmt(today)}&limit=100`;
     const resp = await fetch(scoreboardUrl, {
       signal: controller.signal,
@@ -294,7 +294,7 @@ async function fetchEspnScoreboardForm(): Promise<Map<string, string[]>> {
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status} for ESPN scoreboard`);
     const json = await resp.json();
-    type EspnEvent = { date?: string; status?: { type?: { completed?: boolean } }; competitions?: { competitors?: { homeAway?: string; team?: { displayName?: string }; isWinner?: boolean }[] }[] };
+    type EspnEvent = { date?: string; status?: { type?: { completed?: boolean } }; competitions?: { competitors?: { homeAway?: string; team?: { displayName?: string }; winner?: boolean; isWinner?: boolean; form?: string }[] }[] };
     const events = (json?.events ?? []) as EspnEvent[];
     // Completed matches only, sorted oldest -> newest
     const completed = events
@@ -317,13 +317,25 @@ async function fetchEspnScoreboardForm(): Promise<Map<string, string[]>> {
       form.set(name, arr);
     };
     for (const m of completed) {
-      const homeWinner = m.home?.isWinner === true;
-      const awayWinner = m.away?.isWinner === true;
-      // ESPN marks the winner with isWinner; a draw has neither flag
+      // ESPN uses `winner` on competitors (older payloads: `isWinner`); neither set = draw
+      const homeWinner = m.home?.winner === true || m.home?.isWinner === true;
+      const awayWinner = m.away?.winner === true || m.away?.isWinner === true;
       const homeRes: "V" | "N" | "S" = homeWinner ? "V" : awayWinner ? "S" : "N";
       const awayRes: "V" | "N" | "S" = awayWinner ? "V" : homeWinner ? "S" : "N";
       push(m.home?.team?.displayName, homeRes);
       push(m.away?.team?.displayName, awayRes);
+    }
+    // Fallback: scoreboard competitors also carry the last-5 form string (e.g. "WDWWD")
+    const toItalian = (s: string): ("V" | "N" | "S")[] =>
+      s.toUpperCase().replace(/[^WDL]/g, "").split("").map((c) => (c === "W" ? "V" : c === "D" ? "N" : "S"));
+    for (const ev of events) {
+      if (ev.status?.type?.completed !== true) continue;
+      for (const c of ev.competitions?.[0]?.competitors ?? []) {
+        if (!c.form) continue;
+        const name = ESPN_TEAM_TO_NAME[(c.team?.displayName ?? "").toLowerCase().trim()];
+        if (!name || (form.get(name)?.length ?? 0) >= 5) continue;
+        form.set(name, toItalian(c.form).slice(-5));
+      }
     }
     // Keep only the last 5 per squadra
     for (const [name, results] of form) {
