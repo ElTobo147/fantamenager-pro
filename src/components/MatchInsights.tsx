@@ -89,6 +89,22 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
     [players],
   );
 
+  // Normalizza i risultati salvati in classifica: accetta sia i codici inglesi
+  // (W/D/L) sia quelli italiani (V/N/S) e li riporta al formato interno W/D/L
+  const normalizeResults = (raw: unknown): FormResult[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((v) => {
+        const s = String(v).trim().toUpperCase().charAt(0);
+        if (s === 'W' || s === 'V') return 'W' as FormResult;
+        if (s === 'D' || s === 'N') return 'D' as FormResult;
+        if (s === 'L' || s === 'S') return 'L' as FormResult;
+        return null;
+      })
+      .filter((r): r is FormResult => r !== null)
+      .slice(-5);
+  };
+
   const matchday = CALENDAR.find((m) => m.num === matchdayNum);
   const allMatches = matchday?.matches ?? [];
 
@@ -312,7 +328,7 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
           {rosterForms.map(({ team, row }) => {
             const match = calendario[team];
             if (!match) return null;
-            const ultime5 = Array.isArray(row?.ultime5) ? row.ultime5 : [];
+            const ultime5 = normalizeResults(row?.ultime5);
             const gare = row?.gare ?? 0;
             const golFattiAvg = gare > 0 ? (row!.gol_fatti / gare).toFixed(2) : 'N/D';
             const golSubitiAvg = gare > 0 ? (row!.gol_subiti / gare).toFixed(2) : 'N/D';
