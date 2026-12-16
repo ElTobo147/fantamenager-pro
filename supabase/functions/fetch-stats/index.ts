@@ -276,6 +276,65 @@ async function fetchEspnStandings(): Promise<EspnStandingRow[]> {
   }
 }
 
+async function fetchEspnScoreboardForm(): Promise<Map<string, string[]>> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const fmt = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+    const today = new Date();
+    const from = new Date(today.getTime() - 60 * 24 * 60 * 60 * 1000);
+    const scoreboardUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard?dates=${fmt(from)}-${fmt(today)}&limit=100`;
+    const resp = await fetch(scoreboardUrl, {
+      signal: controller.signal,
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept-Language": "it-IT,it;q=0.9,en;q=0.8",
+      },
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} for ESPN scoreboard`);
+    const json = await resp.json();
+    type EspnEvent = { date?: string; status?: { type?: { completed?: boolean } }; competitions?: { competitors?: { homeAway?: string; team?: { displayName?: string }; isWinner?: boolean }[] }[] };
+    const events = (json?.events ?? []) as EspnEvent[];
+    // Completed matches only, sorted oldest -> newest
+    const completed = events
+      .filter((ev) => ev.status?.type?.completed === true)
+      .map((ev) => {
+        const competitors = ev.competitions?.[0]?.competitors ?? [];
+        const home = competitors.find((c) => c.homeAway === "home");
+        const away = competitors.find((c) => c.homeAway === "away");
+        return { date: ev.date ?? "", home, away };
+      })
+      .filter((m) => m.home?.team?.displayName && m.away?.team?.displayName)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const form = new Map<string, string[]>();
+    const push = (squadra: string | undefined, result: "V" | "N" | "S") => {
+      if (!squadra) return;
+      const name = ESPN_TEAM_TO_NAME[squadra.toLowerCase().trim()];
+      if (!name) return;
+      const arr = form.get(name) ?? [];
+      arr.push(result);
+      form.set(name, arr);
+    };
+    for (const m of completed) {
+      const homeWinner = m.home?.isWinner === true;
+      const awayWinner = m.away?.isWinner === true;
+      // ESPN marks the winner with isWinner; a draw has neither flag
+      const homeRes: "V" | "N" | "S" = homeWinner ? "V" : awayWinner ? "S" : "N";
+      const awayRes: "V" | "N" | "S" = awayWinner ? "V" : homeWinner ? "S" : "N";
+      push(m.home?.team?.displayName, homeRes);
+      push(m.away?.team?.displayName, awayRes);
+    }
+    // Keep only the last 5 per squadra
+    for (const [name, results] of form) {
+      form.set(name, results.slice(-5));
+    }
+    return form;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function fetchWithTimeout(url: string, timeoutMs = 20000): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -462,8 +521,18 @@ Deno.serve(async (req: Request) => {
       try {
         const parsed = await fetchEspnStandings();
         if (parsed.length === 0) throw new Error("Nessuna squadra riconosciuta dalla classifica ESPN");
+        // Enrich with real last-5 results from the ESPN scoreboard (last 60 days)
+        try {
+          const formMap = await fetchEspnScoreboardForm();
+          for (const row of parsed) {
+            const f = formMap.get(row.squadra);
+            if (f && f.length > 0) row.ultime5 = f;
+          }
+        } catch (formErr) {
+          results.classifica = { status: "ok", count: parsed.length, error: `ultime5: ${(formErr as Error).message}` };
+        }
         data.standings = parsed;
-        results.classifica = { status: "ok", count: parsed.length };
+        if (!results.classifica.error) results.classifica = { status: "ok", count: parsed.length };
         await supabase.from("data_sync_log").insert({ source: "espn_classifica", status: `ok:${parsed.length}` });
       } catch (e) {
         results.classifica = { status: "error", error: (e as Error).message };
