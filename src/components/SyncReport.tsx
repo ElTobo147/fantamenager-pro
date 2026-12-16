@@ -8,8 +8,8 @@ interface StandingRow {
   pareggi: number; sconfitte: number; gol_fatti: number; gol_subiti: number; punti: number;
 }
 interface CoachRow { squadra: string; allenatore: string; statuso: string | null }
-interface FormationRow { squadra: string; titolari: string[] }
-interface InjuryRow { squadra: string; players: { nome: string; nota?: string }[] }
+interface FormationRow { squadra: string; matchday: number; titolari: string[] }
+interface InjuryRow { squadra: string; matchday: number; players: { nome: string; nota?: string }[] }
 interface DataSourceRow {
   id: string; source_key: string; label: string; url: string;
   parser_type: string; enabled: boolean;
@@ -36,6 +36,16 @@ function fmColor(fm: number): string {
 }
 
 type Section = 'stats' | 'formazioni' | 'infortunati' | 'allenatori' | 'classifica' | 'sorgenti';
+
+function dedupeBySquadra<T extends { squadra: string; matchday: number }>(rows: T[]): T[] {
+  const bySquadra = new Map<string, T>();
+  for (const row of rows) {
+    const key = row.squadra.trim().toLowerCase();
+    const existing = bySquadra.get(key);
+    if (!existing || row.matchday >= existing.matchday) bySquadra.set(key, row);
+  }
+  return [...bySquadra.values()];
+}
 
 /**
  * Contenuto del pannello dati: carica dal database tutto ciò che è stato
@@ -65,8 +75,8 @@ export function SyncReportContent() {
         supabase.from('player_stats').select('nome, squadra, gol, assist, fm, pv').order('fm', { ascending: false }),
         supabase.from('standings').select('*').order('posizione'),
         supabase.from('coaches').select('squadra, allenatore, statuso').order('squadra'),
-        supabase.from('team_formations').select('squadra, titolari').order('squadra'),
-        supabase.from('team_injuries').select('squadra, players').order('squadra'),
+        supabase.from('team_formations').select('squadra, matchday, titolari').order('squadra'),
+        supabase.from('team_injuries').select('squadra, matchday, players').order('squadra'),
         supabase.from('data_sources').select('id, source_key, label, url, parser_type, enabled').order('created_at'),
       ]);
       if (statsRes.error) throw statsRes.error;
@@ -78,11 +88,12 @@ export function SyncReportContent() {
       setStats((statsRes.data ?? []) as StatRow[]);
       setStandings((standingsRes.data ?? []) as StandingRow[]);
       setCoaches((coachesRes.data ?? []) as CoachRow[]);
-      setFormations((formationsRes.data ?? []) as FormationRow[]);
-      setInjuries(((injuriesRes.data ?? []) as { squadra: string; players: unknown }[]).map((r) => ({
+      setFormations(dedupeBySquadra((formationsRes.data ?? []) as FormationRow[]));
+      setInjuries(dedupeBySquadra(((injuriesRes.data ?? []) as { squadra: string; matchday: number; players: unknown }[]).map((r) => ({
         squadra: r.squadra,
+        matchday: r.matchday ?? 0,
         players: (r.players as InjuryRow['players']) ?? [],
-      })));
+      }))));
       setDataSources((sourcesRes.data ?? []) as DataSourceRow[]);
     } catch (e) {
       setError((e as Error).message);

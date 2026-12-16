@@ -415,10 +415,23 @@ Deno.serve(async (req: Request) => {
     const persistErrors: string[] = [];
     try {
       if (data.formations && data.formations.length > 0) {
+        // Delete stale rows from previous matchdays so only one row per squadra survives.
+        const formationMatchdays = [...new Set(data.formations.map((f) => f.matchday))];
+        const delForm = await supabase
+          .from("team_formations")
+          .delete()
+          .not("matchday", "in", `(${formationMatchdays.join(",")})`);
+        if (delForm.error) persistErrors.push(`formations cleanup: ${delForm.error.message}`);
         const res = await supabase.from("team_formations").upsert(data.formations, { onConflict: "matchday,squadra" });
         if (res.error) persistErrors.push(`formations: ${res.error.message}`);
       }
       if (data.injuries && data.injuries.length > 0) {
+        const injuryMatchdays = [...new Set(data.injuries.map((i) => i.matchday))];
+        const delInj = await supabase
+          .from("team_injuries")
+          .delete()
+          .not("matchday", "in", `(${injuryMatchdays.join(",")})`);
+        if (delInj.error) persistErrors.push(`injuries cleanup: ${delInj.error.message}`);
         const res = await supabase.from("team_injuries").upsert(data.injuries, { onConflict: "matchday,squadra" });
         if (res.error) persistErrors.push(`injuries: ${res.error.message}`);
       }
