@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import { TrendingUp, AlertTriangle, Trophy, Shield, Target, Activity, Star, Flame } from 'lucide-react';
+import { TrendingUp, AlertTriangle, Trophy, Activity, Star, Flame } from 'lucide-react';
 import type { Player, Calendario } from '../types';
 import { getTeamTurnoverRisk, isEuroTeam, getTeamCompetition, TEAM_TIERS } from '../lib/players';
 import { SERIE_A_TEAMS } from '../constants';
 import { CALENDAR } from '../data/calendar';
 import { predictMatch } from '../data/predictions';
-import { getTeamForm, getFormColor, getFormLabel, formRatingColor } from '../data/teamForm';
+import { getFormColor, getFormLabel, type FormResult } from '../data/teamForm';
+import { supabase } from '../lib/supabase';
+import { useState, useEffect } from 'react';
 
 interface Props {
   players: Player[];
@@ -54,7 +56,34 @@ function tierColor(tier: string): string {
   return colors[tier] ?? 'text-gray-400';
 }
 
+interface LiveStanding {
+  squadra: string;
+  posizione: number;
+  gare: number;
+  vittorie: number;
+  pareggi: number;
+  sconfitte: number;
+  gol_fatti: number;
+  gol_subiti: number;
+  punti: number;
+  ultime5: string[];
+}
+
 export default function MatchInsights({ players, calendario, matchdayNum }: Props) {
+  const [standings, setStandings] = useState<LiveStanding[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('standings')
+      .select('squadra, posizione, gare, vittorie, pareggi, sconfitte, gol_fatti, gol_subiti, punti, ultime5')
+      .order('posizione')
+      .then(({ data }) => {
+        if (!cancelled) setStandings((data ?? []) as LiveStanding[]);
+      });
+    return () => { cancelled = true; };
+  }, [matchdayNum]);
+
   const rosterTeams = useMemo(
     () => [...new Set(players.map((p) => p.squadra))],
     [players],
@@ -80,10 +109,13 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
     });
   }, [allMatches, matchdayNum, rosterTeams]);
 
-  // Team form data (WhoScored-style)
+  // Team form data from real standings (ultime5 + gol fatti/subiti)
   const rosterForms = useMemo(() => {
-    return rosterTeams.map((team) => getTeamForm(team));
-  }, [rosterTeams]);
+    return rosterTeams.map((team) => {
+      const row = standings.find((s) => s.squadra.toLowerCase() === team.toLowerCase());
+      return { team, row };
+    });
+  }, [rosterTeams, standings]);
 
   const euroTeamsPlaying = allPredictions.filter(
     (m) => m.homeTurnover.risk > 0 || m.awayTurnover.risk > 0,
@@ -268,44 +300,53 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
         </div>
       )}
 
-      {/* === WHOSCORED: Forma Squadre === */}
+      {/* === Stato di Forma Squadre (da classifica reale) === */}
       <div className="bg-gray-800/60 rounded-xl border border-gray-700/50 overflow-hidden">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-700/50 bg-gray-800/80">
           <Activity className="w-5 h-5 text-cyan-400" />
-          <h3 className="font-bold text-sm text-white">WhoScored — Stato di Forma Squadze</h3>
-          <span className="text-xs text-gray-500 ml-auto">Ultimi 5 match · Rating · Tattiche</span>
+          <h3 className="font-bold text-sm text-white">Stato di Forma Squadre</h3>
+          <span className="text-xs text-gray-500 ml-auto">Ultimi 5 match · Punti · Gol</span>
         </div>
 
         <div className="grid gap-3 p-4 lg:grid-cols-2">
-          {rosterForms.map((form) => {
-            const match = calendario[form.team];
+          {rosterForms.map(({ team, row }) => {
+            const match = calendario[team];
             if (!match) return null;
+            const ultime5 = Array.isArray(row?.ultime5) ? row.ultime5 : [];
+            const gare = row?.gare ?? 0;
+            const golFattiAvg = gare > 0 ? (row!.gol_fatti / gare).toFixed(2) : 'N/D';
+            const golSubitiAvg = gare > 0 ? (row!.gol_subiti / gare).toFixed(2) : 'N/D';
+            const puntiGara = gare > 0 ? (row!.punti / gare).toFixed(2) : 'N/D';
 
             return (
-              <div key={form.team} className="rounded-lg border border-gray-700/40 bg-gray-900/40 p-3.5">
+              <div key={team} className="rounded-lg border border-gray-700/40 bg-gray-900/40 p-3.5">
                 {/* Header: team + form rating + results */}
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-sm">{form.team}</span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${tierColor(TEAM_TIERS[form.team] ?? 'C')} bg-gray-800`}>
-                      Tier {TEAM_TIERS[form.team] ?? 'C'}
+                    <span className="font-bold text-white text-sm">{team}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${tierColor(TEAM_TIERS[team] ?? 'C')} bg-gray-800`}>
+                      Tier {TEAM_TIERS[team] ?? 'C'}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="flex gap-0.5">
-                      {form.recentResults.map((r, i) => (
-                        <span
-                          key={i}
-                          className={`w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center ${getFormColor(r)}`}
-                        >
-                          {getFormLabel(r)}
-                        </span>
-                      ))}
+                      {ultime5.length === 0 ? (
+                        <span className="text-[10px] text-gray-500">N/D</span>
+                      ) : (
+                        ultime5.map((r, i) => (
+                          <span
+                            key={i}
+                            className={`w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center ${getFormColor(r as FormResult)}`}
+                          >
+                            {getFormLabel(r as FormResult)}
+                          </span>
+                        ))
+                      )}
                     </div>
                     <div className="flex items-center gap-1">
                       <Flame className="w-3.5 h-3.5 text-orange-400" />
-                      <span className={`font-bold text-sm ${formRatingColor(form.formRating)}`}>
-                        {form.formRating.toFixed(1)}
+                      <span className="font-bold text-sm text-white">
+                        {row ? `${row.punti} pti` : 'N/D'}
                       </span>
                     </div>
                   </div>
@@ -319,70 +360,40 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
                   </span>
                 </div>
 
-                {/* Stats grid */}
+                {/* Stats grid (solo dati reali dalla classifica) */}
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
                   <div className="flex justify-between">
+                    <span className="text-gray-400">Posizione</span>
+                    <span className="text-white font-semibold">{row ? row.posizione : 'N/D'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Punti/gara</span>
+                    <span className="text-white font-semibold">{puntiGara}</span>
+                  </div>
+                  <div className="flex justify-between">
                     <span className="text-gray-400">Gol/match</span>
-                    <span className="text-white font-semibold">{form.goalsForAvg}</span>
+                    <span className="text-white font-semibold">{golFattiAvg}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Subiti/match</span>
-                    <span className={`font-semibold ${form.goalsAgainstAvg > 1.3 ? 'text-red-400' : 'text-white'}`}>
-                      {form.goalsAgainstAvg}
+                    <span className={`font-semibold ${row && row.gol_subiti / Math.max(gare, 1) > 1.3 ? 'text-red-400' : 'text-white'}`}>
+                      {golSubitiAvg}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-400">Possesso</span>
-                    <span className="text-white font-semibold">{Math.round(form.possessionAvg * 100)}%</span>
+                    <span className="text-gray-400">V-N-S</span>
+                    <span className="text-white font-semibold">{row ? `${row.vittorie}-${row.pareggi}-${row.sconfitte}` : 'N/D'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-400">Tiri/match</span>
-                    <span className="text-white font-semibold">{form.shotsPerMatch}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Clean sheet</span>
-                    <span className="text-white font-semibold">{Math.round(form.cleanSheetRate * 100)}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Pass. precisi</span>
-                    <span className="text-white font-semibold">{Math.round(form.passAccuracy * 100)}%</span>
+                    <span className="text-gray-400">Gare</span>
+                    <span className="text-white font-semibold">{gare > 0 ? gare : 'N/D'}</span>
                   </div>
                 </div>
 
-                {/* Progress bars for threat / defense */}
-                <div className="mt-2.5 space-y-1.5">
-                  <div className="flex items-center gap-2 text-[10px]">
-                    <Target className="w-3 h-3 text-orange-400 flex-shrink-0" />
-                    <span className="text-gray-400 w-16">Attacco</span>
-                    <div className="flex-1 h-1.5 bg-gray-700 rounded-full overflow-hidden">
-                      <div className="h-full bg-orange-500 rounded-full" style={{ width: `${form.attackingThreat * 100}%` }} />
-                    </div>
-                    <span className="text-gray-300 font-mono w-6 text-right">{Math.round(form.attackingThreat * 100)}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px]">
-                    <Shield className="w-3 h-3 text-green-400 flex-shrink-0" />
-                    <span className="text-gray-400 w-16">Difesa</span>
-                    <div className="flex-1 h-1.5 bg-gray-700 rounded-full overflow-hidden">
-                      <div className="h-full bg-green-500 rounded-full" style={{ width: `${form.defensiveSolidity * 100}%` }} />
-                    </div>
-                    <span className="text-gray-300 font-mono w-6 text-right">{Math.round(form.defensiveSolidity * 100)}</span>
-                  </div>
-                </div>
-
-                {/* Key player */}
-                <div className="mt-2.5 pt-2.5 border-t border-gray-800 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Star className="w-3 h-3 text-yellow-400" />
-                    <span className="text-[11px] text-gray-300">{form.keyPlayer}</span>
-                  </div>
-                  <span className={`text-xs font-bold ${formRatingColor(form.keyPlayerRating)}`}>
-                    {form.keyPlayerRating.toFixed(1)}
-                  </span>
-                </div>
-
-                {/* Tactical note */}
-                <div className="mt-2 text-[10px] text-gray-500 italic leading-snug">
-                  {form.notes}
+                {/* Fonte */}
+                <div className="mt-2.5 pt-2.5 border-t border-gray-800 text-[10px] text-gray-500 italic leading-snug">
+                  Dati reali da classifica Serie A (ESPN)
+                  {!row && ' · premi "Aggiorna dati" per scaricare la classifica'}
                 </div>
               </div>
             );

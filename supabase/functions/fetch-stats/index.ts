@@ -183,32 +183,87 @@ function parseEsonerati(html: string): { squadra: string; allenatore: string; st
   return out;
 }
 
-function normalizeWsTeam(name: string): string | null {
-  const t = name.trim();
-  if (t === 'AC Milan' || t === 'Milan') return 'Milan';
-  if (t === 'Parma Calcio 1913' || t === 'Parma') return 'Parma';
-  return TEAM_SLUG_TO_NAME[t.toLowerCase()] ?? null;
-}
+// ESPN public JSON API for Serie A standings (WhoScored blocks server-side scraping)
+const ESPN_STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/soccer/ita.1/standings";
 
-function parseStandings(html: string): {
+const ESPN_TEAM_TO_NAME: Record<string, string> = {
+  "inter": "Inter", "inter milan": "Inter", "internazionale": "Inter",
+  "ac milan": "Milan", "milan": "Milan",
+  "juventus": "Juventus",
+  "as roma": "Roma", "roma": "Roma",
+  "napoli": "Napoli", "ssc napoli": "Napoli",
+  "lazio": "Lazio", "ss lazio": "Lazio",
+  "atalanta": "Atalanta", "fiorentina": "Fiorentina", "bologna": "Bologna",
+  "torino": "Torino", "udinese": "Udinese", "genoa": "Genoa",
+  "cagliari": "Cagliari", "como": "Como", "lecce": "Lecce",
+  "parma": "Parma", "parma calcio 1913": "Parma", "venezia": "Venezia",
+  "monza": "Monza", "sassuolo": "Sassuolo", "empoli": "Empoli",
+  "frosinone": "Frosinone",
+};
+
+interface EspnStandingRow {
   posizione: number; squadra: string; gare: number; vittorie: number; pareggi: number;
   sconfitte: number; gol_fatti: number; gol_subiti: number; punti: number;
-}[] {
-  const out: { posizione: number; squadra: string; gare: number; vittorie: number; pareggi: number; sconfitte: number; gol_fatti: number; gol_subiti: number; punti: number; }[] = [];
-  const rowRe = /\|\s*(\d+)\[([^\]]+)\]\(https:\/\/www\.whoscored\.com\/teams\/\d+[^)]*\)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*[+-]?\d+\s*\|\s*(\d+)/g;
-  let m: RegExpExecArray | null;
-  while ((m = rowRe.exec(html)) !== null) {
-    const squadra = normalizeWsTeam(m[2]);
-    if (!squadra) continue;
-    out.push({
-      posizione: parseInt(m[1]), squadra,
-      gare: parseInt(m[3]), vittorie: parseInt(m[4]),
-      pareggi: parseInt(m[5]), sconfitte: parseInt(m[6]),
-      gol_fatti: parseInt(m[7]), gol_subiti: parseInt(m[8]),
-      punti: parseInt(m[9]),
+  ultime5: string[];
+}
+
+function mapEspnForm(form: unknown): string[] {
+  if (typeof form !== "string" || form.length === 0) return [];
+  // ESPN form uses W/D/L (oldest -> newest); convert to V/N/S and keep last 5
+  const mapped = form.toUpperCase().replace(/[^WDL]/g, "")
+    .split("").map((c) => (c === "W" ? "V" : c === "D" ? "N" : "S"));
+  return mapped.slice(-5);
+}
+
+async function fetchEspnStandings(): Promise<EspnStandingRow[]> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const resp = await fetch(ESPN_STANDINGS_URL, {
+      signal: controller.signal,
+      headers: { "Accept": "application/json" },
     });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} for ESPN standings`);
+    const json = await resp.json();
+    // Structure: children[0].children[*].standings.entries[*] (overall/home/away splits)
+    const groups: { standings?: { entries?: unknown[] } }[] = json?.children?.[0]?.children ?? [];
+    const entries: unknown[] = groups.flatMap((g) => g?.standings?.entries ?? []);
+    const out: EspnStandingRow[] = [];
+    for (const raw of entries) {
+      const entry = raw as {
+        team?: { displayName?: string; form?: unknown };
+        stats?: { name?: string; value?: number; displayValue?: string }[];
+      };
+      const squadra = ESPN_TEAM_TO_NAME[(entry.team?.displayName ?? "").toLowerCase().trim()];
+      if (!squadra) continue;
+      const stats = new Map<string, number>();
+      for (const s of entry.stats ?? []) {
+        if (!s.name) continue;
+        const val = s.value ?? parseFloat(s.displayValue ?? "");
+        if (!Number.isNaN(val)) stats.set(s.name, val);
+      }
+      const punti = stats.get("points");
+      const gare = stats.get("gamesPlayed");
+      if (punti === undefined || gare === undefined) continue;
+      out.push({
+        squadra,
+        posizione: Math.round(stats.get("rank") ?? stats.get("playoffSeed") ?? 0),
+        gare: Math.round(gare),
+        vittorie: Math.round(stats.get("wins") ?? 0),
+        pareggi: Math.round(stats.get("ties") ?? 0),
+        sconfitte: Math.round(stats.get("losses") ?? 0),
+        gol_fatti: Math.round(stats.get("pointsFor") ?? 0),
+        gol_subiti: Math.round(stats.get("pointsAgainst") ?? 0),
+        punti: Math.round(punti),
+        ultime5: mapEspnForm(entry.team?.form),
+      });
+    }
+    // Dedupe (overall + splits) keeping the first occurrence per squadra
+    const seen = new Set<string>();
+    return out.filter((r) => (seen.has(r.squadra) ? false : (seen.add(r.squadra), true)));
+  } finally {
+    clearTimeout(timeout);
   }
-  return out;
 }
 
 async function fetchWithTimeout(url: string, timeoutMs = 20000): Promise<string> {
@@ -248,7 +303,7 @@ Deno.serve(async (req: Request) => {
       injuries?: { matchday: number; squadra: string; players: { nome: string; nota?: string }[] }[];
       stats?: { nome: string; squadra: string; gol: number; assist: number; fm: number; mv: number; pv: number }[];
       coaches?: { squadra: string; allenatore: string; statuso: string }[];
-      standings?: { posizione: number; squadra: string; gare: number; vittorie: number; pareggi: number; sconfitte: number; gol_fatti: number; gol_subiti: number; punti: number }[];
+      standings?: { posizione: number; squadra: string; gare: number; vittorie: number; pareggi: number; sconfitte: number; gol_fatti: number; gol_subiti: number; punti: number; ultime5: string[] }[];
     } = {};
 
     // Check last sync time from the database (unless forced)
@@ -392,20 +447,17 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 6. Classifica
+    // 6. Classifica (ESPN public JSON API — WhoScored blocks server-side requests)
     if (shouldFetch("classifica")) {
       try {
-        const srcUrl = getSourceUrl("classifica");
-        if (!srcUrl) throw new Error("Nessun URL configurato per 'classifica'");
-        const html = await fetchWithTimeout(srcUrl, 25000);
-        const parsed = parseStandings(html);
-        if (parsed.length === 0) throw new Error("Nessuna riga di classifica riconosciuta");
+        const parsed = await fetchEspnStandings();
+        if (parsed.length === 0) throw new Error("Nessuna squadra riconosciuta dalla classifica ESPN");
         data.standings = parsed;
         results.classifica = { status: "ok", count: parsed.length };
-        await supabase.from("data_sync_log").insert({ source: "whoscored_classifica", status: `ok:${parsed.length}` });
+        await supabase.from("data_sync_log").insert({ source: "espn_classifica", status: `ok:${parsed.length}` });
       } catch (e) {
         results.classifica = { status: "error", error: (e as Error).message };
-        await supabase.from("data_sync_log").insert({ source: "whoscored_classifica", status: `error:${(e as Error).message}` });
+        await supabase.from("data_sync_log").insert({ source: "espn_classifica", status: `error:${(e as Error).message}` });
       }
     }
 
