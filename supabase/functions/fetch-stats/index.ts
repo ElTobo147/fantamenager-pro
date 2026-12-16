@@ -221,13 +221,22 @@ async function fetchEspnStandings(): Promise<EspnStandingRow[]> {
   try {
     const resp = await fetch(ESPN_STANDINGS_URL, {
       signal: controller.signal,
-      headers: { "Accept": "application/json" },
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept-Language": "it-IT,it;q=0.9,en;q=0.8",
+      },
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status} for ESPN standings`);
     const json = await resp.json();
-    // Structure: children[0].children[*].standings.entries[*] (overall/home/away splits)
-    const groups: { standings?: { entries?: unknown[] } }[] = json?.children?.[0]?.children ?? [];
-    const entries: unknown[] = groups.flatMap((g) => g?.standings?.entries ?? []);
+    // Real structure: children[0].standings.entries (children[0] = the season group).
+    // Some variants nest one level deeper in children[0].children[*].standings.entries.
+    const first = json?.children?.[0] ?? {};
+    const directEntries: unknown[] = first?.standings?.entries ?? [];
+    const nested: { standings?: { entries?: unknown[] } }[] = first?.children ?? [];
+    const entries: unknown[] = directEntries.length > 0
+      ? directEntries
+      : nested.flatMap((g) => g?.standings?.entries ?? []);
     const out: EspnStandingRow[] = [];
     for (const raw of entries) {
       const entry = raw as {
@@ -245,9 +254,10 @@ async function fetchEspnStandings(): Promise<EspnStandingRow[]> {
       const punti = stats.get("points");
       const gare = stats.get("gamesPlayed");
       if (punti === undefined || gare === undefined) continue;
+      // ESPN standings JSON has no recent-form field: ultime5 stays empty (UI shows N/D)
       out.push({
         squadra,
-        posizione: Math.round(stats.get("rank") ?? stats.get("playoffSeed") ?? 0),
+        posizione: Math.round(stats.get("rank") ?? 0),
         gare: Math.round(gare),
         vittorie: Math.round(stats.get("wins") ?? 0),
         pareggi: Math.round(stats.get("ties") ?? 0),
@@ -255,7 +265,7 @@ async function fetchEspnStandings(): Promise<EspnStandingRow[]> {
         gol_fatti: Math.round(stats.get("pointsFor") ?? 0),
         gol_subiti: Math.round(stats.get("pointsAgainst") ?? 0),
         punti: Math.round(punti),
-        ultime5: mapEspnForm(entry.team?.form),
+        ultime5: mapEspnForm((entry.team as { form?: unknown } | undefined)?.form),
       });
     }
     // Dedupe (overall + splits) keeping the first occurrence per squadra
