@@ -28,8 +28,9 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
     return calcolaFormazioneOttimale(players, calendario, matchdayNum, {
       modificatoreDifesa: rules.modificatoreDifesa,
       imbattibilitaPortiere: rules.imbattibilitaPortiere,
+      formazioniSpeciali: rules.formazioniSpeciali,
     });
-  }, [players, calendario, matchdayNum, rules.modificatoreDifesa, rules.imbattibilitaPortiere]);
+  }, [players, calendario, matchdayNum, rules.modificatoreDifesa, rules.imbattibilitaPortiere, rules.formazioniSpeciali]);
 
   // Auto-calculate whenever the optimal formation changes (e.g. after "Aggiorna dati")
   useEffect(() => {
@@ -158,6 +159,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
               {([
                 { key: 'modificatoreDifesa' as const, label: 'Modificatore Difesa' },
                 { key: 'imbattibilitaPortiere' as const, label: 'Imbattibilità Portiere (+1)' },
+                { key: 'formazioniSpeciali' as const, label: 'Formazioni Speciali' },
                 { key: 'switch' as const, label: 'Switch' },
               ]).map(({ key, label }) => (
                 <button
@@ -179,6 +181,12 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
             {rules.modificatoreDifesa && (
               <p className="text-[10px] text-gray-500 mt-2">
                 Modulo con 4-5 difensori e media voto prevista alta: bonus nella scelta della Formazione Ideale.
+                La formazione generata avra sempre almeno 4 difensori.
+              </p>
+            )}
+            {rules.formazioniSpeciali && (
+              <p className="text-[10px] text-gray-500 mt-2">
+                Moduli speciali abilitati: 3-2-5, 3-3-4, 4-2-4, 2-3-5, 4-1-5, 5-2-3.
               </p>
             )}
           </div>

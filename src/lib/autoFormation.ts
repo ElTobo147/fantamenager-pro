@@ -26,7 +26,7 @@ export function calcolaFormazioneOttimale(
   players: Player[],
   calendario: Calendario,
   matchdayNum: number,
-  rules?: { modificatoreDifesa: boolean; imbattibilitaPortiere?: boolean },
+  rules?: { modificatoreDifesa: boolean; imbattibilitaPortiere?: boolean; formazioniSpeciali?: boolean },
 ): Formazione | null {
   const xfpOpts: XfpOptions = { imbattibilitaPortiere: rules?.imbattibilitaPortiere ?? false };
   const fv = (p: Player) => calcolaXfp(p, calendario, matchdayNum, xfpOpts);
@@ -45,10 +45,15 @@ export function calcolaFormazioneOttimale(
 
   if (portieri.length < 1) return null;
 
+  // Moduli disponibili: standard sempre; speciali solo con la regola attiva.
+  // Con Modificatore Difesa attivo servono almeno 4 difensori.
+  const availableModules = rules?.formazioniSpeciali ? ALL_MODULES : STANDARD_MODULES;
+  const minDefensori = rules?.modificatoreDifesa ? 4 : 2;
+
   let best: Formazione | null = null;
   let bestScore = -Infinity;
 
-  for (const mod of ALL_MODULES) {
+  for (const mod of availableModules) {
     if (
       difensori.length < mod.D ||
       centrocampisti.length < mod.C ||
@@ -56,6 +61,7 @@ export function calcolaFormazioneOttimale(
     ) {
       continue;
     }
+    if (mod.D < minDefensori) continue;
 
     const titP = portieri.slice(0, 1);
     const titD = difensori.slice(0, mod.D);

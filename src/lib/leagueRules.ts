@@ -4,6 +4,7 @@
 export interface LeagueRules {
   modificatoreDifesa: boolean;
   imbattibilitaPortiere: boolean;
+  formazioniSpeciali: boolean;
   switch: boolean;
 }
 
@@ -12,6 +13,7 @@ const KEY = 'fm_league_rules';
 const DEFAULT_RULES: LeagueRules = {
   modificatoreDifesa: false,
   imbattibilitaPortiere: false,
+  formazioniSpeciali: false,
   switch: false,
 };
 
