@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Zap, ClipboardCopy, Check, Info, TrendingUp, Shield, Crown, Star } from 'lucide-react';
+import { Zap, ClipboardCopy, Check, Info, TrendingUp, Shield, Crown, Star, ExternalLink } from 'lucide-react';
 import type { Player, Formazione, Calendario } from '../types';
 import { RUOLO_STYLES, TEAM_METRICS } from '../constants';
 import { calcolaXfp, formatXfp, matchLabel, opponentTierLabel } from '../lib/players';
@@ -53,6 +53,16 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
+  }
+
+  function copiaEApreLeghe() {
+    if (!formazione) return;
+    const text = formazioneToWhatsApp(formazione, calendario, matchdayNum, xfpOpts);
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+    window.open('https://leghe.fantacalcio.it/', '_blank', 'noopener,noreferrer');
   }
 
   const linee: { giocatori: Player[]; key: 'A' | 'C' | 'D' | 'P' }[] = formazione
@@ -141,6 +151,14 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
           >
             {copied ? <Check className="w-4 h-4" /> : <ClipboardCopy className="w-4 h-4" />}
             {copied ? 'Copiato!' : 'Copia per WhatsApp'}
+          </button>
+          <button
+            onClick={copiaEApreLeghe}
+            disabled={!formazione}
+            className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-lg transition flex items-center justify-center gap-2 mb-3"
+          >
+            {copied ? <Check className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
+            Copia e Apri Leghe FC
           </button>
 
           <button
