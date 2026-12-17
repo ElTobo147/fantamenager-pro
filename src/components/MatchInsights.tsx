@@ -91,21 +91,15 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
 
   // Normalizza i risultati salvati in classifica: la forma arriva come stringa
   // unica ("V,N,V,S,V") o come lista, con codici inglesi (W/D/L) o italiani (V/N/S)
-  const normalizeResults = (raw: unknown): FormResult[] => {
-    const arr: unknown[] = typeof raw === 'string'
-      ? raw.split(',')
-      : Array.isArray(raw)
-        ? raw
-        : [];
-    return arr
-      .map((v) => {
-        const s = String(v).trim().toUpperCase().charAt(0);
+const normalizeResults = (raw: unknown): FormResult[] => {
+    const text = Array.isArray(raw) ? raw.join('') : String(raw ?? '');
+    const matches = text.toUpperCase().match(/[VWDNLS]/g) ?? [];
+    return matches
+      .map((s) => {
         if (s === 'W' || s === 'V') return 'W' as FormResult;
         if (s === 'D' || s === 'N') return 'D' as FormResult;
-        if (s === 'L' || s === 'S') return 'L' as FormResult;
-        return null;
+        return 'L' as FormResult;
       })
-      .filter((r): r is FormResult => r !== null)
       .slice(-5);
   };
 
