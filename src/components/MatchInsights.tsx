@@ -66,7 +66,7 @@ interface LiveStanding {
   gol_fatti: number;
   gol_subiti: number;
   punti: number;
-  ultime5: string[];
+  ultime5: string;
 }
 
 export default function MatchInsights({ players, calendario, matchdayNum }: Props) {
@@ -89,11 +89,15 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
     [players],
   );
 
-  // Normalizza i risultati salvati in classifica: accetta sia i codici inglesi
-  // (W/D/L) sia quelli italiani (V/N/S) e li riporta al formato interno W/D/L
+  // Normalizza i risultati salvati in classifica: la forma arriva come stringa
+  // unica ("V,N,V,S,V") o come lista, con codici inglesi (W/D/L) o italiani (V/N/S)
   const normalizeResults = (raw: unknown): FormResult[] => {
-    if (!Array.isArray(raw)) return [];
-    return raw
+    const arr: unknown[] = typeof raw === 'string'
+      ? raw.split(',')
+      : Array.isArray(raw)
+        ? raw
+        : [];
+    return arr
       .map((v) => {
         const s = String(v).trim().toUpperCase().charAt(0);
         if (s === 'W' || s === 'V') return 'W' as FormResult;
@@ -128,7 +132,9 @@ export default function MatchInsights({ players, calendario, matchdayNum }: Prop
   // Team form data from real standings (ultime5 + gol fatti/subiti)
   const rosterForms = useMemo(() => {
     return rosterTeams.map((team) => {
-      const row = standings.find((s) => s.squadra.toLowerCase() === team.toLowerCase());
+      const row = standings.find(
+        (s) => s.squadra.trim().toLowerCase() === team.trim().toLowerCase(),
+      );
       return { team, row };
     });
   }, [rosterTeams, standings]);
