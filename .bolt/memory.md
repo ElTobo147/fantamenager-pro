@@ -21,7 +21,7 @@
 - Player card layout: Avversario / Pronostico / Allenatore as 2-column grid (stacking on narrow mobile) with `gap-2`.
 - "Regole Lega" panel in FormationView: three toggle switches (green when active) under evaluation details.
 - Injury display: note/return time shown near the red "Infortunato"/"Indisponibile" badge across RosterManager, RosaList, and FormationView.
-- MatchInsights "Stato di Forma Squadre": badges of last-5 form (V/N/S), points, position, goals for/against per match, V-N-S balance; "N/D" when data absent — no fabricated stats (removed possesso, tiri, clean sheet, passaggi, key player).
+- MatchInsights "Stato di Forma Squadre": last-5 form badges (V/N/S) with points, position, goals for/against per match; "N/D" when data absent — no fabricated stats.
 
 ## Decisions, constraints & rationale
 
@@ -29,9 +29,9 @@
 - `lang="it"` prevents Chrome auto-translate.
 - Automatic "giornata" advancement: internal Serie A calendar (giornate 1–38) with per-giornata deadlines; auto-advance on load, every 10 minutes, and on visibility/resume. Season locked on giornata 38. Manually selected giornata persists but is clamped forward, never behind the in-progress giornata. Calendar dates are static in-app data; rescheduled matches handled by editing dates only.
 - Backend: Supabase already integrated and provisioned — do not re-create or reconnect. Row-level security with roles. Shared data (stats, formazioni, infortuni, allenatori, classifica, data sources, sync log, team tiers) loads as guest role — guest read grants required on all shared tables. Rosters user-private (owner read/write).
-- Standings data source: ESPN public JSON API (`site.api.espn.com/apis/v2/sports/soccer/ita.1/standings`) — works from Supabase Edge Function network (blocks sandbox/Akamai). Extracts position, points, goals for/against, Italian team name mapping. WhoScored scraping abandoned.
-- Last-5 form (V/N/S): second ESPN call to public scoreboard endpoint (`…/ita.1/scoreboard?dates=…&limit=100`, 60-day window), completed matches only, oldest→newest, last 5 per team, same Italian name mapping; written to the form field of the classifica table. Scoreboard failure doesn't block standings save — error surfaces in sync report.
-- Sync robustness (fetch-stats edge function): manual refresh with `?force` skips a 6-hour throttle. When per-team form fetch fails/empty, the upsert must preserve previously stored `ultime5` from the database rather than overwrite with empty arrays — implemented after user-reported data loss (all `ultime5` were wiped by an empty-result sync; the reported "row 546 overwrite" was not the actual cause — enriched rows were being reused, but empty results clobbered saved data). Fix scoped to `supabase/functions/fetch-stats/index.ts` only.
+- Standings data source: ESPN public JSON API (`site.api.espn.com/apis/v2/sports/soccer/ita.1/standings`) — works from Supabase Edge Function network. Extracts position, points, goals for/against, Italian team name mapping. WhoScored scraping abandoned.
+- Last-5 form (V/N/S): ESPN scoreboard endpoint. **BREAKING FIX (verified)**: ESPN no longer accepts date-range queries (`YYYYMMDD-YYYYMMDD` → 400 since Sept 2026); only single day (`YYYYMMDD`) or full month (`YYYYMM`). Function now fetches month-by-month (current + previous month) instead of a range. Each scoreboard team already carries the form string (e.g. "WDWWD"), used to build V/N/S.
+- Sync robustness (fetch-stats edge function): manual refresh with `?force` skips a 6-hour throttle. When per-team form fetch fails/empty, upsert preserves previously stored `ultime5` rather than overwrite with empty arrays. Sync report no longer references `results.classifica` before it's set (fixed false error). Final verified sync: classifica 20, formazioni 20, infortunati 20, statistiche 590, allenatori 20; all 20 teams have last-5 form saved.
 - MatchInsights reads last-5 form directly from the Supabase classifica table; empty field → "N/D".
 - FV Previsto: base from real Fantamedia (fallback MV, then quote estimate), adjusted by opponent difficulty, home/away, coach style, rotation risk, projections, bonus probability; clamped 4.5–10.5. Formation totals labeled "Totale Previsto"; WhatsApp export uses "FV"/"Punteggio totale previsto".
 - Match predictions (1X2 + expected goals) feed FV Previsto: win bonuses attackers/offensive midfielders (up to ~+0.5), small GK/DF clean-sheet boost; loss reduces attacker bonus, adds GK/DF malus. Applied to base vote before clamp.
@@ -47,5 +47,5 @@
 - No theme/dark mode direction beyond green brand accent.
 - Guest read access accepted as mitigation for data fetches before session readiness.
 - FV Previsto values are estimates; accuracy depends on real FM/MV synced via "Aggiorna dati".
-- Form population requires a forced "Aggiorna dati" (`?force`) run after the ultime5-preservation fix to repopulate wiped data; form string order convention (oldest→newest) assumed consistent with badge display.
+- Form-string order convention (oldest→newest) assumed consistent with badge display.
 - Pending: third Regole Lega switch (automatic bench substitutions) logic may be requested.

@@ -278,32 +278,49 @@ async function fetchEspnStandings(): Promise<EspnStandingRow[]> {
 
 async function fetchEspnScoreboardForm(): Promise<Map<string, string[]>> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
+  const timeout = setTimeout(() => controller.abort(), 25000);
   try {
-    const fmt = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
-    const today = new Date();
-    const from = new Date(today.getTime() - 45 * 24 * 60 * 60 * 1000);
-    const scoreboardUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard?dates=${fmt(from)}-${fmt(today)}&limit=100`;
-    const resp = await fetch(scoreboardUrl, {
-      signal: controller.signal,
-      headers: {
-        "Accept": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept-Language": "it-IT,it;q=0.9,en;q=0.8",
-      },
-    });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} for ESPN scoreboard`);
-    const json = await resp.json();
-    type EspnEvent = { date?: string; status?: { type?: { completed?: boolean } }; competitions?: { competitors?: { homeAway?: string; team?: { displayName?: string }; winner?: boolean; isWinner?: boolean; form?: string }[] }[] };
-    const events = (json?.events ?? []) as EspnEvent[];
+    // ESPN no longer accepts YYYYMMDD-YYYYMMDD ranges (HTTP 400): request by
+    // month (YYYYMM) instead — current month plus the previous one covers the
+    // 45-day lookback window.
+    const now = new Date();
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const months = [
+      `${prev.getFullYear()}${String(prev.getMonth() + 1).padStart(2, "0")}`,
+      `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`,
+    ];
+    const seenEvents = new Set<string>();
+    type EspnCompetitor = { homeAway?: string; team?: { displayName?: string }; winner?: boolean; isWinner?: boolean; form?: string };
+    type EspnEvent = { id?: string; date?: string; status?: { type?: { completed?: boolean } }; competitions?: { competitors?: EspnCompetitor[] }[] };
+    const allEvents: EspnEvent[] = [];
+    for (const month of months) {
+      const scoreboardUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard?dates=${month}&limit=200`;
+      const resp = await fetch(scoreboardUrl, {
+        signal: controller.signal,
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept-Language": "it-IT,it;q=0.9,en;q=0.8",
+        },
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} for ESPN scoreboard (${month})`);
+      const json = await resp.json();
+      for (const ev of (json?.events ?? []) as EspnEvent[]) {
+        if (ev.id && seenEvents.has(ev.id)) continue;
+        if (ev.id) seenEvents.add(ev.id);
+        allEvents.push(ev);
+      }
+    }
     // Completed matches only, sorted oldest -> newest
-    const completed = events
-      .filter((ev) => ev.status?.type?.completed === true)
+    const completedEvents = allEvents.filter((ev) => ev.status?.type?.completed === true);
+    const completed = completedEvents
       .map((ev) => {
         const competitors = ev.competitions?.[0]?.competitors ?? [];
-        const home = competitors.find((c) => c.homeAway === "home");
-        const away = competitors.find((c) => c.homeAway === "away");
-        return { date: ev.date ?? "", home, away };
+        return {
+          date: ev.date ?? "",
+          home: competitors.find((c) => c.homeAway === "home"),
+          away: competitors.find((c) => c.homeAway === "away"),
+        };
       })
       .filter((m) => m.home?.team?.displayName && m.away?.team?.displayName)
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -328,9 +345,9 @@ async function fetchEspnScoreboardForm(): Promise<Map<string, string[]>> {
     // Fallback: scoreboard competitors also carry the last-5 form string (e.g. "WDWWD")
     const toItalian = (s: string): ("V" | "N" | "S")[] =>
       s.toUpperCase().replace(/[^WDL]/g, "").split("").map((c) => (c === "W" ? "V" : c === "D" ? "N" : "S"));
-    for (const ev of events) {
-      if (ev.status?.type?.completed !== true) continue;
-      for (const c of ev.competitions?.[0]?.competitors ?? []) {
+    for (const ev of completedEvents) {
+      const competitors = ev.competitions?.[0]?.competitors ?? [];
+      for (const c of competitors) {
         if (!c.form) continue;
         const name = ESPN_TEAM_TO_NAME[(c.team?.displayName ?? "").toLowerCase().trim()];
         if (!name || (form.get(name)?.length ?? 0) >= 5) continue;
@@ -558,7 +575,7 @@ Deno.serve(async (req: Request) => {
           }
         }
         data.standings = parsed;
-        if (!results.classifica.error) results.classifica = { status: "ok", count: parsed.length };
+        if (!results.classifica?.error) results.classifica = { status: "ok", count: parsed.length };
         await supabase.from("data_sync_log").insert({ source: "espn_classifica", status: `ok:${parsed.length}` });
       } catch (e) {
         results.classifica = { status: "error", error: (e as Error).message };
