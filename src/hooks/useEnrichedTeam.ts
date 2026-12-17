@@ -98,7 +98,7 @@ function findInjuryNote(
 ): string | null {
   for (const inj of injuries) {
     if (inj.matchday !== matchdayNum && inj.matchday !== 0) continue;
-    if (inj.squadra !== squadra) continue;
+    if (normalize(inj.squadra) !== normalize(squadra)) continue;
     for (const p of inj.players) {
       if (namesMatch(p.nome, nome) && p.nota && p.nota.trim()) return p.nota.trim();
     }
@@ -117,8 +117,9 @@ function findLiveTitolarita(
   nome: string,
   squadra: string,
 ): number | null {
-  const mdFormations = formations.filter((f) => f.matchday === matchdayNum && f.squadra === squadra);
-  const mdInjuries = injuries.filter((f) => f.matchday === matchdayNum && f.squadra === squadra);
+  const normSquadra = normalize(squadra);
+const mdFormations = formations.filter((f) => f.matchday === matchdayNum && normalize(f.squadra) === normSquadra);
+const mdInjuries = injuries.filter((f) => (f.matchday === matchdayNum || f.matchday === 0) && normalize(f.squadra) === normSquadra);
 
   // Check injuries first
   for (const inj of mdInjuries) {
