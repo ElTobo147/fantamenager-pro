@@ -533,15 +533,29 @@ Deno.serve(async (req: Request) => {
       try {
         const parsed = await fetchEspnStandings();
         if (parsed.length === 0) throw new Error("Nessuna squadra riconosciuta dalla classifica ESPN");
-        // Enrich with real last-5 results from the ESPN scoreboard (last 60 days)
+        // Enrich with real last-5 results from the ESPN scoreboard (last 45 days)
         try {
           const formMap = await fetchEspnScoreboardForm();
+          if (formMap.size === 0) throw new Error("scoreboard: nessuna forma ricavata");
           for (const row of parsed) {
             const f = formMap.get(row.squadra);
             if (f && f.length > 0) row.ultime5 = f;
           }
         } catch (formErr) {
           results.classifica = { status: "ok", count: parsed.length, error: `ultime5: ${(formErr as Error).message}` };
+        }
+        // Preserve the enriched rows (with ultime5) as the upsert payload: never
+        // replace them with raw standings. When the scoreboard failed and some
+        // rows still have no form, keep the values already stored in the DB so
+        // the upsert does not wipe the ultime5 column with empty arrays.
+        const rowsWithoutForm = parsed.filter((r) => r.ultime5.length === 0);
+        if (rowsWithoutForm.length > 0) {
+          const { data: storedRows } = await supabase.from("standings").select("squadra, ultime5");
+          const storedForm = new Map<string, unknown[]>((storedRows ?? []).map((s) => [s.squadra, s.ultime5 as unknown[]]));
+          for (const row of rowsWithoutForm) {
+            const prev = storedForm.get(row.squadra);
+            if (Array.isArray(prev) && prev.length > 0) row.ultime5 = prev as string[];
+          }
         }
         data.standings = parsed;
         if (!results.classifica.error) results.classifica = { status: "ok", count: parsed.length };
