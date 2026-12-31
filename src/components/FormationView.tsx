@@ -1,9 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Zap, ClipboardCopy, Check, Info, TrendingUp, Shield, Crown, Star } from 'lucide-react';
+import { Zap, ClipboardCopy, Check, Info, TrendingUp, Shield, Crown, Star, Shuffle } from 'lucide-react';
 import type { Player, Formazione, Calendario } from '../types';
 import { RUOLO_STYLES, TEAM_METRICS } from '../constants';
 import { calcolaXfp, formatXfp, matchLabel, opponentTierLabel } from '../lib/players';
-import { calcolaFormazioneOttimale, formazioneToWhatsApp } from '../lib/autoFormation';
+import { calcolaFormazioneOttimale, formazioneToWhatsApp, calcolaSwitchPlus } from '../lib/autoFormation';
 import { getLeagueRules, saveLeagueRules, type LeagueRules } from '../lib/leagueRules';
 import { hasTitolaritaData, getTitolaritaStatus } from '../data/titolarita';
 import { injuryReturnLabel } from '../hooks/useEnrichedTeam';
@@ -31,6 +31,14 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
       formazioniSpeciali: rules.formazioniSpeciali,
     });
   }, [players, calendario, matchdayNum, rules.modificatoreDifesa, rules.imbattibilitaPortiere, rules.formazioniSpeciali]);
+
+  const switchPlus = useMemo(() => {
+    if (!autoCalc || !rules.switch) return null;
+    return calcolaSwitchPlus(autoCalc, players, calendario, matchdayNum, {
+      imbattibilitaPortiere: rules.imbattibilitaPortiere,
+      formazioniSpeciali: rules.formazioniSpeciali,
+    });
+  }, [autoCalc, players, calendario, matchdayNum, rules.switch, rules.imbattibilitaPortiere, rules.formazioniSpeciali]);
 
   // Auto-calculate whenever the optimal formation changes (e.g. after "Aggiorna dati")
   useEffect(() => {
@@ -128,6 +136,32 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
             </div>
           )}
 
+          {rules.switch && switchPlus && (
+            <div className="bg-gradient-to-r from-cyan-900/40 to-blue-900/30 rounded-lg p-3 mb-4 border border-cyan-700/40">
+              <div className="flex items-center gap-2 mb-2">
+                <Shuffle className="w-4 h-4 text-cyan-400" />
+                <span className="text-sm font-bold text-cyan-300">Switch Plus</span>
+                <span className="ml-auto text-[10px] text-gray-400 font-mono">
+                  {switchPlus.moduloAttuale} → {switchPlus.moduloRisultante}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="min-w-0">
+                  <div className="text-white font-bold truncate">OUT: {switchPlus.uscente.nome}</div>
+                  <div className="text-white font-bold truncate">IN: {switchPlus.entrante.nome}</div>
+                  <div className="text-xs text-gray-400">
+                    {switchPlus.uscente.squadra} · {switchPlus.entrante.squadra}
+                  </div>
+                </div>
+                <div className="text-right shrink-0 ml-2">
+                  <div className="text-sm font-black text-cyan-300">{formatXfp(switchPlus.entrante, calendario, matchdayNum, xfpOpts)}</div>
+                  <div className="text-[10px] text-gray-400">FV entrante</div>
+                </div>
+              </div>
+              <p className="text-[10px] text-gray-400 mt-2">{switchPlus.motivazione}</p>
+            </div>
+          )}
+
           <button
             onClick={calculate}
             disabled={!hasEnough}
@@ -160,7 +194,7 @@ export default function FormationView({ players, calendario, matchdayNum }: Prop
                 { key: 'modificatoreDifesa' as const, label: 'Modificatore Difesa' },
                 { key: 'imbattibilitaPortiere' as const, label: 'Imbattibilità Portiere (+1)' },
                 { key: 'formazioniSpeciali' as const, label: 'Formazioni Speciali' },
-                { key: 'switch' as const, label: 'Switch' },
+                { key: 'switch' as const, label: 'Switch Plus' },
               ]).map(({ key, label }) => (
                 <button
                   key={key}

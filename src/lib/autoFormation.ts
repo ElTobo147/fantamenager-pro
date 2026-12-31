@@ -1,5 +1,6 @@
 import type { Player, Formazione, Calendario, Module } from '../types';
 import { calcolaXfp, getTitolaritaValue, type XfpOptions } from './players';
+import { getTitolarita } from '../data/titolarita';
 
 const STANDARD_MODULES: Module[] = [
   { id: '3-4-3', label: '3-4-3', D: 3, C: 4, A: 3 },
@@ -105,6 +106,91 @@ export function calcolaFormazioneOttimale(
   }
 
   return best;
+}
+
+export interface SwitchPlusSuggestion {
+  uscente: Player;
+  entrante: Player;
+  moduloAttuale: string;
+  moduloRisultante: string;
+  motivazione: string;
+}
+
+// Switch Plus: collega il titolare con la maggiore probabilita di non partire
+// dal 1' al miglior panchinaro quasi sicuro titolare, a condizione che lo
+// scambio generi un modulo valido (non consuma sostituzioni).
+export function calcolaSwitchPlus(
+  formazione: Formazione,
+  players: Player[],
+  calendario: Calendario,
+  matchdayNum: number,
+  opts?: XfpOptions & { formazioniSpeciali?: boolean },
+): SwitchPlusSuggestion | null {
+  const titOf = (p: Player): number =>
+    p.percentualeTitolarita != null
+      ? p.percentualeTitolarita
+      : getTitolarita(matchdayNum, p.nome, p.squadra);
+  const fv = (p: Player) =>
+    calcolaXfp(p, calendario, matchdayNum, { imbattibilitaPortiere: opts?.imbattibilitaPortiere ?? false });
+
+  const titolari = [
+    ...formazione.titolari.P,
+    ...formazione.titolari.D,
+    ...formazione.titolari.C,
+    ...formazione.titolari.A,
+  ];
+
+  // 1. Titolare a rischio: massima probabilita di non partire dall'inizio,
+  // con alto potenziale (FV) come tie-breaker.
+  const aRischio = titolari
+    .map((p) => ({ p, risk: 1 - titOf(p) }))
+    .filter(({ risk }) => risk > 0)
+    .sort((a, b) => b.risk - a.risk || fv(b.p) - fv(a.p));
+  if (aRischio.length === 0) return null;
+  const uscente = aRischio[0].p;
+  const uscenteRisk = aRischio[0].risk;
+
+  // 2-3. Panchinaro quasi certo titolare (>=80%) che mantiene il modulo valido.
+  const [d0, c0, a0] = formazione.modulo.split('-').map(Number);
+  const counts = { P: 1, D: d0, C: c0, A: a0 };
+  counts[uscente.ruolo] -= 1;
+  const allowed = opts?.formazioniSpeciali ? ALL_MODULES : STANDARD_MODULES;
+
+  const findModule = (c: { P: number; D: number; C: number; A: number }): Module | null => {
+    if (c.P !== 1 || c.D < 0 || c.C < 0 || c.A < 0) return null;
+    return allowed.find((m) => m.D === c.D && m.C === c.C && m.A === c.A) ?? null;
+  };
+
+  const entrante = formazione.panchina
+    .filter((p) => titOf(p) >= 0.8)
+    .sort((a, b) => fv(b) - fv(a))
+    .find((p) => {
+      const c = { ...counts };
+      c[p.ruolo] += 1;
+      return findModule(c) !== null;
+    });
+  if (!entrante) return null;
+
+  const cRes = { ...counts };
+  cRes[entrante.ruolo] += 1;
+  const modRes = findModule(cRes);
+  if (!modRes) return null;
+
+  // 4. Motivazione in una riga
+  const riskLabel = uscenteRisk >= 0.7
+    ? 'titolarita a rischio'
+    : uscenteRisk >= 0.5
+      ? 'in ballottaggio'
+      : 'possibile rotazione';
+  const cambio = modRes.id === formazione.modulo ? null : ` passando al ${modRes.id}`;
+
+  return {
+    uscente,
+    entrante,
+    moduloAttuale: formazione.modulo,
+    moduloRisultante: modRes.id,
+    motivazione: `Copertura su ${uscente.nome} (${riskLabel}): se non parte dal 1', entra ${entrante.nome} titolare fisso${cambio ?? ''}.`,
+  };
 }
 
 export function formazioneToWhatsApp(
